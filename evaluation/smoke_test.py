@@ -29,6 +29,9 @@ QUESTIONS: list[tuple[str, list[str]]] = [
     ("라켓을 직접 보고 살 수 있는 매장 어디 있어?", ["search_gear"]),
     ("이형택 선수 유튜브 채널 있어?", ["search_videos"]),
     ("데이비스컵에서 한국이랑 붙은 인도 선수는 누구였고 경기 결과는 어땠어?", ["search_pro_matches", "search_pro_players"]),
+    # 색인을 다시 만든 뒤, 새로 넣은 자료와 그날 뉴스가 검색되는지 보는 질문
+    ("테니스모아 다산점 레슨비 얼마야?", ["search_lessons"]),
+    ("오늘 올라온 테니스 소식 알려줘", ["search_news"]),
 ]
 
 

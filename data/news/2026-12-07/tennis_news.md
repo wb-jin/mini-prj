@@ -1,88 +1,8 @@
-# 테니스 최근 소식 2026-12-10 · 12월 8일 이전 기사
+# 테니스 소식 2026-12-07
 
-> 수집 시각: 2026-12-10 09:10 · 최근 7일 동안의 뉴스 검색 결과입니다.
-
-## 2026-12-08
-
-### ATP 랭킹 10위권 밖에 있음에도 불구하고, 노박 조코비치는 여전히 해당 기록을 보유하고 있다.
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 12:07
-- 매체: Vietnam.vn
-- 원문 링크: https://news.google.com/rss/articles/CBMihwFBVV95cUxPQ2NhMVlseWpKUnhrZTFWa2NkSUYxeFNfM0RFMjNnYUhFcmd6Wl9hVHFRYkVCemJVeE41dUpSdTFIU0tRblRCdGxOUWFFbldyYjBOSGd0NWlZYzBrdE5SekNVT2owam1JUEkzdElRa3NvOEY2bnYzMlNVdlNodXN2c3lZeDZmSlk?oc=5
-
-### [토토 투데이] 코트 위에 장애의 벽은 없었다…스포츠토토휠체어테니스팀이 마련한 뜻깊은 화합의 장
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 12:07
-- 매체: 머니투데이
-- 원문 링크: https://news.google.com/rss/articles/CBMiakFVX3lxTE16RUdIOTFDOFFCUndFZk41eW5mNUlzeHVoYWRKWk9SOWthQlpnYnFmR295ZlA5QWE2dW5LeUt5MHVVY19yZVhvLTJVTVI1WWdGWElDMk53a25JRDMwNWNOOVhmS1FGR2lTSEHSAW9BVV95cUxOR1JLckt3ZHBGWjVES0hLaGN4MUREWXU1WkZGOUNWX0I3S1ZCT3V1YWFqMU1SNUg4WTZoQXNRS0xhMEVWWFRUXzFIVUtjSjA5LWFRRFhqZW9EQUYxMkNBcThHUndYbUZDNUpZbnEySVU?oc=5
-
-### 女 선수에 '혐오 폭언' 퍼붓다 뺨 맞았다? 테니스 악동 "20년 지기라서..." 코카인 징계 끝난 지 얼마나 됐다고 '팬들 비난'
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 11:25
-- 매체: 머니투데이
-- 원문 링크: https://news.google.com/rss/articles/CBMiakFVX3lxTE0xRlpnRk1MRnBodG1vcFdFYmtwR0RnRGJJZDEtTHRKRlJKRm5yVzRSTVdxMTRZeVEyOGh3WVBOT1pIaUpXYS1XU09xcWpIMm9zU1VXT0k0TjJuY085VWdGdFhHN3ZudmVXN0HSAW9BVV95cUxOTmdzT1VwY3RJMmliclRxcUZCcU5YRkwyQjc4d3ZBajJUb0I0TFpMcm11Njg2YVJTTmJSa09iRFhxVzNHWDZFMDAydU91NDRuVy0yakJqMGtZNDVETDhsM1gwOVliakwweEZoQ0N0TWM?oc=5
-
-### 스포츠토토휠체어테니스팀, 코트 위 장애·비장애 경계 허문 ‘아름다운 동행’
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 11:19
-- 매체: 더팩트
-- 원문 링크: https://news.google.com/rss/articles/CBMiUEFVX3lxTE0zNkJ3aVpVOWRsaExJanlZT0RKTlZnR1NCVVhpbEhIYkpjQlhQS0hFZmo2XzN6VUdpNG96R19lLW9rckZrc2hPelNWZzBMZUY10gFQQVVfeXFMTTM2QndpWlU5ZGxoTElqeVlPREpOVmdHU0JVWGlsSEhiSmNCWFBLSEVmajZfM3pVR2k0b3pHX2Utb2tyRmtzaE96U1ZnMExlRjU?oc=5
-
-### ‘테니스 악동’ 키리오스, 여성 선수 폭언 의혹…“사실과 달라”
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 10:53
-- 매체: 이투데이
-- 원문 링크: https://news.google.com/rss/articles/CBMiVEFVX3lxTFBTc0tHOG9KRDNILVdfZkpobVJFZnFuX1FHNTZKQUwyUDR3dVF0bXU1SU1kVElEbWhtMXVZLXhJU2ZFTUNZeDgwUXFMaWU4cjZCNXViUA?oc=5
-
-### ATP, 멕시코 투어대회 2개를 캘린더서 제외…선수들 "정말 아쉽다"
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 09:26
-- 매체: 테니스코리아
-- 원문 링크: https://news.google.com/rss/articles/CBMiakFVX3lxTFBRbXNuT0R5Wk52b0VjRmlaNXBnNTBxRWRCV1BBMjRvNGFZUVFBckgtQWJkeFlJY2xpeDhIMkdtVXpTSUJrQVFTeVEtM1FKSGpQYmtDdk8yNEtJVS11QlZEd1J1Ml9UZG5nZEE?oc=5
-
-### ATP 챌린저 투어, 12월에도 뜨겁다…시즌 막바지에 대회가 집중되는 이유
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 08:43
-- 매체: 테니스피플
-- 원문 링크: https://news.google.com/rss/articles/CBMibEFVX3lxTE9IR3lHNC0xZTYydnNoMGZlSDhoZTl6UnQ0eWttWTFwY3l4U2Y4SndhNnljbG14aXBGQkZCQ0xVVHFqOGFsUGFGa0ptMXRZS0tuRVhzZl9LZTVMNzJ0R01mbEVETVlLYWR2UXZMYQ?oc=5
-
-### 홍성찬, 챌린저 논타부리 1회전 예상
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 08:19
-- 매체: 테니스피플
-- 원문 링크: https://news.google.com/rss/articles/CBMibEFVX3lxTE1JVjhnZVhGWTZ0OWkzWjdlNlBkYTNMX1gteVlxQTI1MGhCZmlVTmdGc2xRX0tLcTZESUhLR0JPREZsLTFVT3daTU84MUZBOVh3ZV9pU21EVFJxc2NSWXdrejR0MTJ6bzBjUEJzMQ?oc=5
-
-### Jessica Pegula 대 Magdalena Frech 테니스 H2H: 상대 전적 3-0 & 경기 결과 | All Football
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 01:54
-- 매체: 懂球帝
-- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTFBNUS1FcXhNMVJ1NkljWkNZb083UF9ISkx3ZGJwa2l4bmZZQ3NBdVl0SWpXNng3Ny1CbHZYVUdJbUx5UlBFNE1RcmszOGVZZngtMTNnWkpQeTV4NjYybXJma3ZuMUhTUQ?oc=5
-
-### Reilly Opelka 대 Sebastian Ofner 테니스 H2H: 상대 전적 1-1 & 경기 결과 | All Football
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 01:50
-- 매체: 懂球帝
-- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTFBUQVF0YlBNbEpxY1NNZE5mZFFYNXN2bDJHc2JuaDY5X2E5UjhQM1pBWTh0OWpkWXE3dHlmSHZqSm9iSDgwN3Z2d1VWMjVicFVhWWF5RUtqX25SdkhlUEtZT3BSWGNoUQ?oc=5
-
-### 술 취해 女 선수에 폭언→뺨 얻어 맞았다고?…테니스 악동, 또 대형사고 쳤나→코카인 양성 이후 또 구설
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 01:31
-- 매체: www.xportsnews.com
-- 원문 링크: https://news.google.com/rss/articles/CBMiVEFVX3lxTE9lN2FIdmJDTzVnRHJWZjVFRUhjN2xUMndzMEFyaE5LNnhPenNIU0NrSG9CWVZOSUFhZV9YSy14bHZ1N3Qza0tSZjdaWFZjUUZZWHh5Rg?oc=5
-
-### 러시아 출신 테니스 스타 포타포바, 오스트리아 시민권 박탈 위기
-- 분류: 최근 소식 · 2026년 · 2026-12-08
-- 게시 시각: 2026-12-08 00:10
-- 매체: 쿠쿠쿠뉴스
-- 원문 링크: https://news.google.com/rss/articles/CBMiWkFVX3lxTE52b0tPWUp2enpiY1ZYM1RkOFI0enBwbURJZ3BWemMwWm9haVRwbVpINTJCTDJBVWJ3N21jQ0lPVWhKc2hoNktYbnB4anZIRWhrMmdVYmZ0N09tdw?oc=5
+> 2026-12-07에 게시된 테니스 뉴스입니다. 기사 제목과 게시 시각, 매체, 링크를 최근 것부터 적습니다.
 
 ## 2026-12-07
-
-### Francisco Cerundolo 대 Alex Michelsen 테니스 H2H: 상대 전적 1-2 & 경기 결과 | All Football
-- 분류: 최근 소식 · 2026년 · 2026-12-07
-- 게시 시각: 2026-12-07 22:03
-- 매체: 懂球帝
-- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTE9PZDBSS3RTTzVINmI1UjUzdndiQy1qMjBLRjFGc25HZklJdkhnbVQySzFPT3p5R3N2QTNyZUFuVnd3eXU1R3NVNzJQUFJDWDV4N21VdUdxZVJURWNnWWVJOWtQS1hGUQ?oc=5
 
 ### Anhelina Kalinina 대 Daria Snigur 테니스 H2H: 상대 전적 1-1 & 경기 결과 | All Football
 - 분류: 최근 소식 · 2026년 · 2026-12-07
@@ -144,6 +64,12 @@
 - 매체: 懂球帝
 - 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTFBFSkg3ampyWHVMMFRpQkxGYXpldVBQbEI3dTdpSndKa0Vkd25yTG5RMWhsQWRmNWpiMmdCSTJ6NzJtN2VCa21zYWQxaXFWTS1PSlRzT2tOQVItM1FWVXR6b3FLdnhiQQ?oc=5
 
+### Yulia Putintseva 대 Elena Rybakina 테니스 H2H: 상대 전적 0-2 & 경기 결과 | All Football
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 11:17
+- 매체: 懂球帝
+- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTE1RbThLcXAxS0VRWjBOSmt6QjhSajdkcy1iRlR4cnEzZ0FLOTZjWlhFdkFDVEVQMlVta2poX1dkMWhMQ203UnpfSHlQU1p3VXpiZVJ3UkNvRjk2VnNxeHktY25SZTRiQQ?oc=5
+
 ### 고령군, 치매관리 3년 연속 수상에 영남권 테니스 열기까지...건강한 지역사회 만든다
 - 분류: 최근 소식 · 2026년 · 2026-12-07
 - 게시 시각: 2026-12-07 11:13
@@ -155,6 +81,12 @@
 - 게시 시각: 2026-12-07 11:07
 - 매체: 풋볼리스트
 - 원문 링크: https://news.google.com/rss/articles/CBMicEFVX3lxTE1hN3hmRFpZekFfSWhramxYbmxZUEpScnRweU1kcS1aRmpMUm1nVnBkMVJwQi1pRDVWWDRaSWNFUlNRZmFVSlkyNndLQkdlQl9peENGbDV1UjQxWmxmaHVhMU9Jamxvd3FIb1hBeFZaYlU?oc=5
+
+### 당진시청 배드민턴·테니스단, 실업·대학 선수단과 동계 합동훈련
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 10:55
+- 매체: 당진신문
+- 원문 링크: https://news.google.com/rss/articles/CBMiaEFVX3lxTE9ONGpWalNiSW54Q2xCZlNxMVIzMlNCMS1fUTlsY3BkMVEtR1hPd2NsaGZQN29IV0liUHgtUUFVWll3a3ZodTlwVkRVYkR6Wk9SaVl4NjZIQTNSRHFxVjJOZjBzQVdWajNr?oc=5
 
 ### Nicolás Jarry 대 Learner Tien 테니스 H2H: 상대 전적 2-0 & 경기 결과 | All Football
 - 분류: 최근 소식 · 2026년 · 2026-12-07
@@ -168,7 +100,7 @@
 - 매체: 懂球帝
 - 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTE55RldiQVdUVEVGZDRIYTVLSkdJZEhsNXhfZWY3eTczTUdZNEpFUkhMOGNsYkkxUWJOZ2JmT05QWmZodFJDWUhzeWdmMDM0VHV6VGVJU2RzQTljbERrRW55M2QwdkhWdw?oc=5
 
-### 키토 오픈과 넥스트 제너레이션 ATP 파이널스…주요 경기 일정
+### 키토 오픈과 넥스트 제너레이션 ATP 파이널스…주요 경기 일정 : 테니스
 - 분류: 최근 소식 · 2026년 · 2026-12-07
 - 게시 시각: 2026-12-07 10:06
 - 매체: 재경일보
@@ -197,3 +129,51 @@
 - 게시 시각: 2026-12-07 09:32
 - 매체: 문화일보
 - 원문 링크: https://news.google.com/rss/articles/CBMiUEFVX3lxTE10S0Q0SzliaWRCTXB6bDRyN3UzV2ZPV1F4WW1qRDhtMVlOVzY5emZSNEs0cG5qR19Mcjdya3M3S2pQRDRPY2lXdGpqYW9Ed0p2?oc=5
+
+### 유럽 테니스 투어서 러시아·벨라루스 선수 제외 가능성…EU 7개국 "비자 발급 중단" 요구
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 09:31
+- 매체: 테니스코리아
+- 원문 링크: https://news.google.com/rss/articles/CBMiakFVX3lxTE15RUpVdTVXNDB0UEhTM0NfZF9qeTJjRzAyZ1IxQjN2anpPWEdPR09yTDlGYV92djRoa0d5YlNEREdRSHZKWG5sVVA3SDA4eEdHUXJpUnl6M2VvSklDRXpEeDczbkJHcGxCY0E?oc=5
+
+### Dayana Yastremska 대 Anastasia Potapova 테니스 H2H: 상대 전적 1-2 & 경기 결과 | All Football
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 07:03
+- 매체: 懂球帝
+- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTFBnaHFReW9WZGQzZENidTR5SlhVcEhEMXRtNnZabTBNYXNzRjFsUEpPRHJqc19QN1luM05SWkZwb2Z4Z0NQcnNiRjIzd2lCYzljUlNqaXBacFlSUzJ2NzVETUZicU1HUQ?oc=5
+
+### Daniil Medvedev, 2026시즌 54승 4관왕...ATP 랭킹 5위로 마무리
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 06:02
+- 매체: 懂球帝
+- 원문 링크: https://news.google.com/rss/articles/CBMiT0FVX3lxTFBHVjBBT3JrOU5XTTBSM1BpWENFdGt6eVNWSlVYZkJwRnBfMDN4V1hpVjcyRUoyMHR5Tm1odVRrY2owcklicmY0TmFyTWFhYTQ?oc=5
+
+### ATP 챌린저 투어, 개최국 100개국·지역 달성…엘살바도르에서 새 역사
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 04:53
+- 매체: 테니스피플
+- 원문 링크: https://news.google.com/rss/articles/CBMibEFVX3lxTE9yV0tVdHhBVzB5VlRGT3pFMzY4NHVwZ296NWdNemp2SW85SHYxVlpYRnNuQ0lxeGxFb3hkU2E5ZGE2VEhuOE4wTDl5ejYwMFN4a2hnVzdENEZyUm9yMlZKLWQzOGVVVTZONTY4dQ?oc=5
+
+### ATP, 2026 시즌 어워즈 후보 공개
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 04:41
+- 매체: 테니스피플
+- 원문 링크: https://news.google.com/rss/articles/CBMibEFVX3lxTE80YmdLRXA1OXJBVEdDR3Ruc3lIeGY1SGNXVU04LWNTSDZaUGNFNWVvaHZFT3FSYVR3Y1VUZ2lCUXRWM0lnYjZPeHFvQTk3YVFzSUVsLW9uM3NWNC1ZZi1FdnlLOTBqNlRZamlrUA?oc=5
+
+### 2027년 ATP 투어 일정 발표
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 04:28
+- 매체: 테니스피플
+- 원문 링크: https://news.google.com/rss/articles/CBMibEFVX3lxTE42T2Z5UW0yR2E3NWFUanFFRjRLb0RIOVkwTlphbWstNnNiVG5pdTRjSGxXbVdBSW5HUDRDQWlBWHZOUWxxUnR2eGMzYjFBU28yVlVTcFd5SWtabGFXTmRhd19xZUY2dC1Pb0hjUA?oc=5
+
+### 16살 차이인데 모녀 사이? 러시아 女테니스 스타의 황당한 사연…19세 후배 엄마로 오해받아 "나이 계산 잘못하셨다"
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 02:19
+- 매체: www.xportsnews.com
+- 원문 링크: https://news.google.com/rss/articles/CBMiVEFVX3lxTFBnX0d6b1A1ZXpWUXZZUEpmTzJCN0dNaVRQLTNJWXJIam5UTXdubDJ6UExDeGJKT2dvY0lsUkN5eWkweFB0YmVfQ1oyNGxOaGp1QUd2NA?oc=5
+
+### [포토뉴스]제4회 횡성군민 한마음 테니스대회 개최
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 00:05
+- 매체: 강원일보
+- 원문 링크: https://news.google.com/rss/articles/CBMiW0FVX3lxTE04VDI0VUZGNHpNMm1uUXNEOG5xX2NoOEJDTFR0a3dWUFJpQXJ2cnFXX3RTSmxUSWxJbFFTbHhQV2JGeUo1blg5UjY2amNxQkZjY3pxMUVIaVdxZk0?oc=5

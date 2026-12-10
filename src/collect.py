@@ -1,18 +1,19 @@
-"""매일 아침 도는 테니스 최근 뉴스 수집기.
+"""매일 아침 도는 테니스 뉴스 수집기.
 
-- 하는 일: 검색어 여러 개로 최근 일주일의 테니스 뉴스를 찾아 파일 하나에 적습니다.
-- 출처: 구글 뉴스 검색 피드(RSS). 기사마다 실제 게시 시각이 들어 있어
-  최근 기사만 가려낼 수 있습니다.
-- 일정: 매일 오전 9시 10분에 시작해 오전 중에 파일을 만들어 둡니다.
-  사람은 점심 이후에 파일을 읽고 확인합니다.
-- 저장 위치: data/news/날짜/tennis_news.md (예: data/news/2026-12-10/tennis_news.md)
-  파일 안에서는 최근 기사가 위에 옵니다.
+- 하는 일: 검색어 여러 개로 최근 테니스 뉴스를 찾아, 기사가 게시된 날짜별 파일에 적습니다.
+- 출처: 구글 뉴스 검색 피드(RSS). 기사마다 실제 게시 시각이 들어 있습니다.
+- 일정: 매일 오전 9시 10분에 한 번 돕니다(윈도우 작업 스케줄러, run_collect.cmd).
+- 저장 위치: data/news/게시 날짜/tennis_news.md
+  예) 12월 10일에 게시된 기사는 data/news/2026-12-10/tennis_news.md 에만 들어갑니다.
+  같은 기사가 여러 날짜 파일에 겹쳐 들어가지 않습니다.
+- 매일 도는 방식: 최근 3일 기사를 찾아서, 아직 적지 않은 기사만 그 기사의 게시 날짜 파일에 보탭니다.
+  아침 9시 10분에 돌기 때문에 그날 오후에 나온 기사는 다음 날 수집 때 그날 파일에 들어갑니다.
+  하루를 건너뛰어도 3일 치를 보므로 빠진 날이 채워집니다.
 - 초안이 아닙니다. 뉴스 검색 결과이므로 사람의 검토 없이 에이전트가 읽습니다(색인에 들어갑니다).
 - 기관이나 지역 단체가 내부에서 연 친선 대회 기사는 관심 밖이라 뺍니다.
 - 사람이 직접 넣은 소식은 "## 직접 추가한 소식" 구역에 두면 다시 돌려도 지워지지 않습니다.
-- 파일 하나는 200줄을 넘기지 않습니다. 넘치는 기사는 버리지 않고
-  tennis_news_2.md, tennis_news_3.md 로 이어 적습니다. 파일 제목에 그 파일이 담은
-  기사 날짜 범위를 적습니다(예: "12월 7일 이전 기사").
+- 파일 하나는 200줄을 넘기지 않습니다. 하루 기사가 많으면 같은 날짜 폴더 안에
+  tennis_news_2.md, tennis_news_3.md 로 이어 적습니다.
 - 모델을 부르지 않습니다. 기사 제목, 게시 시각, 매체, 링크만 적으므로
   내용을 지어낼 여지가 없고 Bedrock 비용도 들지 않습니다.
 
@@ -38,8 +39,8 @@ NEWS_FILE = "tennis_news.md"
 # 매일 수집을 시작하는 시각. 예약 작업을 등록할 때 이 값을 씁니다.
 COLLECT_TIME = "09:10"
 
-# 최근 며칠 동안의 기사만 모읍니다.
-RECENT_DAYS = 7
+# 한 번 돌 때 최근 며칠 치 기사를 찾아볼지. 하루를 건너뛰어도 빠진 날이 채워지도록 3일로 둡니다.
+RECENT_DAYS = 3
 
 # 파일 하나에 적는 최대 줄 수.
 MAX_LINES = 200
@@ -140,91 +141,144 @@ def item_lines(item: dict) -> list[str]:
     ]
 
 
-def read_pinned(path: Path) -> list[str]:
-    """이미 있는 파일에서 사람이 직접 넣은 구역을 그대로 꺼냅니다. 없으면 빈 목록입니다."""
-    if not path.exists():
-        return []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    if PINNED_HEADING not in lines:
-        return []
-    start = lines.index(PINNED_HEADING)
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-    block = lines[start:end]
-    while block and not block[-1].strip():
-        block.pop()
-    return block + [""]
+def parse_news_file(path: Path) -> tuple[list[str], list[dict]]:
+    """이미 있는 뉴스 파일을 읽어 (직접 추가한 구역의 줄들, 기사 목록)으로 돌려줍니다."""
+    pinned: list[str] = []
+    items: list[dict] = []
+    in_pinned = False
+    current: dict | None = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            in_pinned = line.strip() == PINNED_HEADING
+            current = None
+            if in_pinned:
+                pinned.append(line)
+            continue
+        if in_pinned:
+            pinned.append(line)
+            continue
+        if line.startswith("### "):
+            current = {"title": line[4:].strip(), "source": "", "url": "", "published": None}
+            items.append(current)
+        elif current is not None and line.startswith("- 게시 시각: "):
+            try:
+                current["published"] = datetime.strptime(line[len("- 게시 시각: "):].strip(), "%Y-%m-%d %H:%M").astimezone()
+            except ValueError:
+                pass
+        elif current is not None and line.startswith("- 매체: "):
+            current["source"] = line[len("- 매체: "):].strip()
+        elif current is not None and line.startswith("- 원문 링크: "):
+            current["url"] = line[len("- 원문 링크: "):].strip()
+    while pinned and not pinned[-1].strip():
+        pinned.pop()
+    # 게시 시각을 읽지 못한 항목은 날짜를 정할 수 없으므로 뺍니다.
+    return pinned, [item for item in items if item["published"] and item["url"]]
 
 
-def collect(search_fn=None, today: date | None = None, news_dir: Path | None = None) -> Path:
-    """최근 뉴스를 모아 오늘 날짜 폴더의 tennis_news.md 를 씁니다. 파일 경로를 돌려줍니다.
+def load_existing(news_dir: Path) -> tuple[list[dict], dict[str, list[str]]]:
+    """지금까지 적어 둔 기사 전부와, 폴더별 직접 추가한 구역을 읽습니다."""
+    items: list[dict] = []
+    taken: list[set[str]] = []
+    pinned_by_folder: dict[str, list[str]] = {}
+    if not news_dir.exists():
+        return items, pinned_by_folder
+    for path in sorted(news_dir.glob("*/tennis_news*.md")):
+        pinned, file_items = parse_news_file(path)
+        if pinned:
+            pinned_by_folder.setdefault(path.parent.name, pinned)
+        for item in file_items:
+            # 여러 파일에 겹쳐 적힌 기사, 제목만 조금 다른 같은 소식은 한 번만 남깁니다.
+            if not is_repeat(item["title"], taken):
+                taken.append(title_words(item["title"]))
+                items.append(item)
+    return items, pinned_by_folder
+
+
+def write_day(news_dir: Path, day: str, items: list[dict], pinned: list[str]) -> bool:
+    """하루 치 기사를 그 날짜 폴더에 적습니다. 내용이 바뀌었으면 True 를 돌려줍니다.
+
+    200줄을 넘으면 tennis_news_2.md, tennis_news_3.md 로 이어 적습니다.
+    """
+    folder = news_dir / day
+    folder.mkdir(parents=True, exist_ok=True)
+    items = sorted(items, key=lambda item: item["published"], reverse=True)  # 최근 기사가 위
+
+    # 기사를 200줄 단위의 쪽으로 나눕니다. 첫 쪽에는 직접 추가한 소식이 먼저 들어갑니다.
+    head = 6  # 제목 2줄 + 안내 2줄 + 날짜 구역 제목 2줄
+    pages: list[list[dict]] = [[]]
+    used = head + (len(pinned) + 1 if pinned else 0)
+    for item in items:
+        need = len(item_lines(item))
+        if used + need > MAX_LINES and pages[-1]:
+            pages.append([])
+            used = head
+        pages[-1].append(item)
+        used += need
+
+    changed = False
+    names: set[str] = set()
+    for number, page in enumerate(pages, start=1):
+        name = NEWS_FILE if number == 1 else f"tennis_news_{number}.md"
+        names.add(name)
+        title = f"# 테니스 소식 {day}" + ("" if number == 1 else f" (이어서 {number})")
+        lines = [title, "", f"> {day}에 게시된 테니스 뉴스입니다. 기사 제목과 게시 시각, 매체, 링크를 최근 것부터 적습니다.", ""]
+        if number == 1 and pinned:
+            lines += pinned + [""]
+        if page:
+            lines += [f"## {day}", ""]
+            for item in page:
+                lines += item_lines(item)
+        text = "\n".join(lines).rstrip() + "\n"
+        path = folder / name
+        # 내용이 같으면 다시 쓰지 않습니다(파일이 날마다 괜히 바뀌지 않게).
+        if not path.exists() or path.read_text(encoding="utf-8") != text:
+            path.write_text(text, encoding="utf-8")
+            changed = True
+    # 예전에 더 많은 쪽으로 적혀 있던 남는 파일은 지웁니다.
+    for extra in folder.glob("tennis_news*.md"):
+        if extra.name not in names:
+            extra.unlink()
+            changed = True
+    return changed
+
+
+def collect(search_fn=None, now: datetime | None = None, news_dir: Path | None = None) -> list[str]:
+    """최근 뉴스를 찾아 게시 날짜별 파일에 보탭니다. 내용이 바뀐 날짜 목록을 돌려줍니다.
 
     search_fn: 시험할 때 가짜 검색 함수를 넣을 수 있습니다. 없으면 실제 검색을 씁니다.
     """
     search_fn = search_fn or search_news
-    today = today or date.today()
+    now = now or datetime.now().astimezone()
     news_dir = news_dir or NEWS_DIR
-    out_path = news_dir / today.isoformat() / NEWS_FILE
-    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    oldest = datetime.now().astimezone() - timedelta(days=RECENT_DAYS)
-    items: list[dict] = []
-    taken: list[set[str]] = []  # 이미 적은 기사 제목의 낱말 묶음(같은 소식을 두 번 적지 않기 위해)
+    items, pinned_by_folder = load_existing(news_dir)
+    taken = [title_words(item["title"]) for item in items]
+    oldest = now - timedelta(days=RECENT_DAYS)
+
+    added = 0
     for query in QUERIES:
         for hit in search_fn(query):
-            # 일주일보다 오래된 기사, 관심 밖 기사, 이미 적은 소식은 뺍니다.
+            # 너무 오래된 기사, 관심 밖 기사, 이미 적은 소식은 뺍니다.
             if hit["published"] < oldest or not hit["url"] or not is_wanted(hit["title"]):
                 continue
             if is_repeat(hit["title"], taken):
                 continue
             taken.append(title_words(hit["title"]))
             items.append(hit)
+            added += 1
 
-    # 최근 기사가 위로 오도록 게시 시각 순으로 늘어놓습니다.
-    items.sort(key=lambda item: item["published"], reverse=True)
-
-    # 같은 날 다시 돌릴 때 이어지는 파일(2, 3, ...)은 새로 쓰므로 먼저 지웁니다.
-    for extra in out_path.parent.glob("tennis_news_*.md"):
-        extra.unlink()
-
-    stamp = f"> 수집 시각: {datetime.now():%Y-%m-%d %H:%M} · 최근 {RECENT_DAYS}일 동안의 뉴스 검색 결과입니다."
-    pinned = read_pinned(out_path)
-
-    # 기사를 200줄 단위의 쪽으로 나눕니다. 첫 쪽에는 직접 추가한 소식이 먼저 들어갑니다.
-    pages: list[list[dict]] = [[]]
-    used = 4 + len(pinned)   # 제목 4줄 + 직접 추가한 소식
-    current_day = ""
+    # 기사를 게시 날짜별로 나눕니다.
+    by_day: dict[str, list[dict]] = {}
     for item in items:
-        day = f"{item['published']:%Y-%m-%d}"
-        need = len(item_lines(item)) + (2 if day != current_day else 0)
-        if used + need > MAX_LINES and pages[-1]:
-            pages.append([])
-            used, current_day = 4, ""
-            need = len(item_lines(item)) + 2
-        pages[-1].append(item)
-        used += need
-        current_day = day
+        by_day.setdefault(f"{item['published']:%Y-%m-%d}", []).append(item)
 
-    for number, page in enumerate(pages, start=1):
-        if number == 1:
-            title = f"# 테니스 최근 소식 {today.isoformat()}"
-            path = out_path
-        else:
-            newest = page[0]["published"]
-            title = f"# 테니스 최근 소식 {today.isoformat()} · {newest.month}월 {newest.day}일 이전 기사"
-            path = out_path.with_name(f"tennis_news_{number}.md")
-        lines = [title, "", stamp, ""] + (pinned if number == 1 else [])
-        current_day = ""
-        for item in page:
-            day = f"{item['published']:%Y-%m-%d}"
-            if day != current_day:
-                lines += [f"## {day}", ""]
-                current_day = day
-            lines += item_lines(item)
-        path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
-        print(f"{path.relative_to(BASE_DIR).as_posix()}: 기사 {len(page)}건, {len(lines)}줄")
-
-    print(f"최근 기사 모두 {len(items)}건, 파일 {len(pages)}개")
-    return out_path
+    changed_days: list[str] = []
+    for day in sorted(set(by_day) | set(pinned_by_folder), reverse=True):
+        if write_day(news_dir, day, by_day.get(day, []), pinned_by_folder.get(day, [])):
+            changed_days.append(day)
+        print(f"{day}: 기사 {len(by_day.get(day, []))}건")
+    print(f"새로 보탠 기사 {added}건 · 내용이 바뀐 날짜 {len(changed_days)}개 → {news_dir.relative_to(BASE_DIR).as_posix()}/")
+    return changed_days
 
 
 if __name__ == "__main__":
