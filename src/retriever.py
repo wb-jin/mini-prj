@@ -2,8 +2,9 @@
 
 - 임베딩: Amazon Bedrock의 Titan 임베딩 v2 (교육 저장소 고정 스택)
 - 벡터 저장소: Chroma. 사내 규정 실습용 컬렉션과 섞이지 않도록 폴더와 컬렉션 이름을 따로 둡니다.
-- 검색: 분야(category)로 먼저 걸러 낸 뒤 그 안에서만 비슷한 글을 찾습니다.
-  도구가 넘긴 조건(예: "실내", "2026년")은 항목의 "분류" 꼬리표와 제목에 들어 있는지로 한 번 더 걸러 냅니다.
+- 검색: 분야(category)와 도구가 넘긴 조건(예: "실내", "2026년")으로 먼저 걸러 낸 뒤,
+  남은 글 안에서만 질문과 비슷한 글을 찾습니다(SERVICE.md 3절).
+  조건은 항목의 분야 이름, "분류" 꼬리표, 구역 제목, 항목 제목에 들어 있는지로 맞춰 봅니다.
 
 모델과 저장소는 모듈을 불러올 때 만들지 않고 함수 안에서 만듭니다.
 채점이나 테스트에서 가짜 임베딩을 넣을 수 있게 embeddings 인자를 받습니다.
@@ -87,8 +88,26 @@ def open_index(embeddings=None):
     )
 
 
+def _norm(text: str) -> str:
+    """조건을 맞춰 볼 때 표기 차이를 없앱니다. "2026년"과 "2026", "송파 구"와 "송파구"가 같아집니다."""
+    return text.replace(" ", "").replace("년", "")
+
+
+def matches_filters(meta: dict, wanted: list[str]) -> bool:
+    """글 하나가 조건을 모두 만족하는지 봅니다.
+
+    분야 이름(예: "테니스 프로 > 선수 > 국내 남자"), 꼬리표, 구역 제목, 항목 제목을 이어 붙인 글에
+    조건의 말이 모두 들어 있어야 합니다. "송파구"는 "송파"로도 맞춰 봅니다.
+    """
+    haystack = _norm(" ".join([meta.get("category_name", ""), meta.get("tags", ""), meta.get("group", ""), meta.get("title", "")]))
+    return all(_norm(w) in haystack or _norm(w).rstrip("구시") in haystack for w in wanted)
+
+
 def search(store, category: str, query: str, filters: list[str] | None = None, k: int = 6) -> list[dict]:
     """분야 안에서 질문과 비슷한 항목을 찾습니다.
+
+    조건이 있으면 조건에 맞는 글을 먼저 골라내고, 그 글들 안에서만 비슷한 글을 찾습니다.
+    (비슷한 글을 먼저 뽑고 나중에 조건을 걸면, 조건에 맞는 글이 뒤로 밀려 아예 빠지는 일이 생깁니다.)
 
     Args:
         store: Chroma 색인
@@ -98,50 +117,53 @@ def search(store, category: str, query: str, filters: list[str] | None = None, k
         k: 돌려줄 항목 수
 
     Returns:
-        [{"doc_id", "title", "group", "tags", "text", "links", "score"}]
+        [{"doc_id", "title", "group", "tags", "text", "links", "score", "matched"}]
+        matched 는 조건에 맞아서 온 글이면 True 입니다. 조건에 맞는 글이 하나도 없어
+        조건 없이 찾은 글이면 False 입니다. 조건이 없었으면 True 입니다.
     """
     wanted = [f.strip() for f in (filters or []) if f and f.strip()]
-    # 넉넉히 가져온 뒤 조건으로 걸러 내고, 제목에 검색어가 들어 있는 항목을 앞으로 올립니다.
+    # 제목에 검색어가 들어 있는 항목을 앞으로 올리려고 k 보다 넉넉히 가져옵니다.
     # 벡터 검색만 쓰면 "권순우 키"처럼 이름이 들어간 질문에서 다른 선수가 먼저 나오는 일이 있습니다.
     fetch_k = max(k * 6, 30)
-    hits = store.similarity_search_with_score(query, k=fetch_k, filter={"category": category})
+    where: dict = {"category": category}
+    matched = True
+
+    if wanted:
+        # 1) 그 분야의 모든 글의 꼬리표를 읽어 조건에 맞는 글을 먼저 골라냅니다.
+        everything = store.get(where={"category": category}, include=["metadatas"])
+        allowed = [meta.get("doc_id", "") for meta in everything.get("metadatas") or [] if matches_filters(meta, wanted)]
+        if allowed:
+            # 2) 골라낸 글 안에서만 비슷한 글을 찾습니다.
+            where = {"$and": [{"category": category}, {"doc_id": {"$in": allowed}}]}
+            fetch_k = min(fetch_k, len(allowed))
+        else:
+            # 조건에 맞는 글이 하나도 없으면 조건 없이 찾고, 그 사실을 표시해 둡니다.
+            matched = False
+
+    hits = store.similarity_search_with_score(query, k=fetch_k, filter=where)
     words = [w for w in re.split(r"[\s,·/()]+", query) if len(w) >= 2]
 
-    def norm(text: str) -> str:
-        # "2026년"과 "2026", "송파구"와 "송파"처럼 표기가 조금 달라도 걸리게 합니다.
-        return text.replace(" ", "").replace("년", "")
-
-    def collect(apply_filters: bool) -> list[tuple[tuple, dict]]:
-        found: list[tuple[tuple, dict]] = []
-        for doc, score in hits:
-            meta = doc.metadata
-            title = meta.get("title", "")
-            group = meta.get("group", "")
-            # 분야 이름(예: "테니스 프로 > 선수 > 국내 남자")도 함께 봅니다. 분류 줄이 없는 항목도 걸러 낼 수 있습니다.
-            haystack = norm(" ".join([meta.get("category_name", ""), meta.get("tags", ""), group, title]))
-            if apply_filters and not all(norm(w) in haystack or norm(w).rstrip("구시") in haystack for w in wanted):
-                continue
-            # 제목이나 구역 이름에 검색어가 들어 있으면 먼저 보여 줍니다(이름, 상호, 대회명 질문).
-            name_hits = sum(1 for w in words if w in title or w in group)
-            found.append(
-                (
-                    (-name_hits, float(score)),  # 이름이 맞는 것 먼저, 그다음 거리가 가까운 순
-                    {
-                        "doc_id": meta.get("doc_id", ""),
-                        "title": title,
-                        "group": group,
-                        "tags": meta.get("tags", ""),
-                        "text": doc.page_content,
-                        "links": [u for u in meta.get("links", "").splitlines() if u],
-                        "score": float(score),
-                    },
-                )
+    scored: list[tuple[tuple, dict]] = []
+    for doc, score in hits:
+        meta = doc.metadata
+        title = meta.get("title", "")
+        group = meta.get("group", "")
+        # 제목이나 구역 이름에 검색어가 들어 있으면 먼저 보여 줍니다(이름, 상호, 대회명 질문).
+        name_hits = sum(1 for w in words if w in title or w in group)
+        scored.append(
+            (
+                (-name_hits, float(score)),  # 이름이 맞는 것 먼저, 그다음 거리가 가까운 순
+                {
+                    "doc_id": meta.get("doc_id", ""),
+                    "title": title,
+                    "group": group,
+                    "tags": meta.get("tags", ""),
+                    "text": doc.page_content,
+                    "links": [u for u in meta.get("links", "").splitlines() if u],
+                    "score": float(score),
+                    "matched": matched,
+                },
             )
-        return found
-
-    scored = collect(apply_filters=bool(wanted))
-    if wanted and not scored:
-        # 조건이 너무 좁아 한 건도 안 남으면 조건 없이 다시 찾습니다. 빈손으로 돌아가는 것보다 낫습니다.
-        scored = collect(apply_filters=False)
+        )
     scored.sort(key=lambda pair: pair[0])
     return [item for _, item in scored[:k]]

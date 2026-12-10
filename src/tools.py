@@ -50,10 +50,16 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
     """
 
     def run(category: str, query: str, filters: list[str]) -> str:
-        hits = search_fn(category, query, [f for f in filters if f])
+        wanted = [f for f in filters if f]
+        hits = search_fn(category, query, wanted)
         for hit in hits:
             collector.add(hit["doc_id"], hit["text"], "모아 둔 글")
-        return _format_hits(category, hits)
+        text = _format_hits(category, hits)
+        # 조건에 맞는 글이 하나도 없어 조건 없이 찾은 경우, 모델이 그 글을 조건에 맞는 글로 착각하지 않게 알립니다.
+        if wanted and hits and not all(hit.get("matched", True) for hit in hits):
+            notice = f"[안내] 조건({', '.join(wanted)})에 맞는 글이 없습니다. 아래는 조건 없이 찾은 글입니다. 조건에 맞는 글인 것처럼 답하지 않는다."
+            text = notice + "\n\n" + text
+        return text
 
     @tool
     def search_pro_matches(query: str, year: str = "", region: str = "") -> str:

@@ -57,6 +57,20 @@ class ToolsTest(unittest.TestCase):
         # 같은 글을 두 번 찾아와도 근거 글 통에는 한 번만 들어갑니다.
         self.assertEqual([c["doc_id"] for c in self.collector.contexts], ["lessons#가"])
 
+    def test_notice_is_added_when_conditions_matched_nothing(self):
+        # 조건에 맞는 글이 없어 조건 없이 찾은 글이면, 결과 맨 위에 안내 한 줄이 붙습니다.
+        def unmatched_search(category, query, filters):
+            return [{"doc_id": "news#어제", "title": "어제 기사", "group": "", "tags": "2026-12-09", "text": "어제 기사 본문", "links": [], "score": 0.1, "matched": False}]
+
+        tools = {tool.name: tool for tool in make_tools(unmatched_search, ContextCollector(), web_search_fn=lambda query: [])}
+        text = tools["search_news"].invoke({"query": "테니스", "date": "2026-12-10"})
+        self.assertTrue(text.startswith("[안내] 조건(2026-12-10)에 맞는 글이 없습니다."))
+        self.assertIn("어제 기사 본문", text)
+
+    def test_no_notice_when_conditions_matched(self):
+        text = self.tools["search_news"].invoke({"query": "테니스", "date": "2026-12-10"})
+        self.assertNotIn("[안내]", text)
+
     def test_result_text_names_the_source(self):
         text = self.tools["search_lessons"].invoke({"query": "레슨"})
         self.assertIn("모아 둔 글 · 테니스 레슨 · 가", text)
