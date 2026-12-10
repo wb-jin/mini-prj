@@ -50,6 +50,7 @@ mini_prj/
 │   ├── tools.py            도구 10개
 │   ├── cost.py             가격표로 비용 계산
 │   ├── collect.py          매일 수집. 뉴스를 게시 날짜별 파일로 data/news/ 에 적음
+│   ├── guards.py           입력 검사 규칙. 정규식만 쓰고 모델을 부르지 않음
 │   └── agent.py            에이전트, 지시문, run_query
 ├── data/
 │   ├── posts/              검토가 끝난 글. 에이전트가 읽음
