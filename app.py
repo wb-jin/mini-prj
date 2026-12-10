@@ -1,0 +1,163 @@
+"""질문을 받는 서버.
+
+과제 가이드가 정한 창구를 그대로 따릅니다.
+
+    POST /query
+    Body:     {"question": "사용자 질의"}
+    Response: {"answer": "...",
+               "contexts": [{"doc_id": "...", "text": "..."}],
+               "trace": [{"step": "...", "input": "...", "output": "..."}]}
+
+하는 일은 이미 있는 에이전트(src/agent.py 의 run_query)를 이 창구로 감싸는 것뿐입니다.
+에이전트의 동작은 여기서 바꾸지 않습니다.
+
+실행: (mini_prj 폴더에서)
+    python -m uvicorn app:app --port 8000
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from contextlib import asynccontextmanager
+from typing import Any, Callable
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field, field_validator
+
+logger = logging.getLogger("tennis.app")
+
+# 질문 하나를 받아 {"answer", "contexts", "trace"} 를 돌려주는 함수의 모양
+AnswerFn = Callable[[str], dict]
+
+
+# ---------- 요청과 응답의 모양 ----------
+
+
+class QueryRequest(BaseModel):
+    """POST /query 로 들어오는 요청."""
+
+    question: str = Field(..., description="사용자 질의")
+
+    @field_validator("question")
+    @classmethod
+    def question_must_not_be_blank(cls, value: str) -> str:
+        # 빈칸만 있는 질문은 받지 않습니다(422 로 돌려보냄).
+        value = value.strip()
+        if not value:
+            raise ValueError("question 이 비어 있습니다.")
+        return value
+
+
+class ContextItem(BaseModel):
+    """답의 근거가 된 글 한 건."""
+
+    doc_id: str
+    text: str
+
+
+class TraceStep(BaseModel):
+    """에이전트가 거친 단계 하나(도구를 한 번 부른 것)."""
+
+    step: str
+    input: str
+    output: str
+
+
+class QueryResponse(BaseModel):
+    """POST /query 가 돌려주는 응답."""
+
+    answer: str
+    contexts: list[ContextItem]
+    trace: list[TraceStep]
+
+
+# ---------- 도우미 ----------
+
+
+def _to_text(value: Any) -> str:
+    """trace 의 값을 글자로 바꿉니다.
+
+    에이전트는 도구에 넘긴 값을 {"query": "...", "date": "..."} 같은 묶음으로 남깁니다.
+    가이드의 응답 예시는 글자이므로, 내보낼 때 JSON 글자로 바꿉니다.
+    """
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _make_answer_fn() -> AnswerFn:
+    """실제 에이전트를 만들어, 질문에 답하는 함수로 돌려줍니다.
+
+    모듈을 불러올 때가 아니라 서버가 뜰 때(또는 첫 질문이 올 때) 불립니다.
+    """
+    from dotenv import find_dotenv, load_dotenv
+
+    # API 키는 .env 에서 읽습니다. 상위 폴더까지 올라가며 찾습니다.
+    load_dotenv(find_dotenv(usecwd=True))
+
+    from src.agent import build_agent, run_query
+
+    agent, collector = build_agent()
+    return lambda question: run_query(question, agent, collector)
+
+
+# ---------- 앱 조립 ----------
+
+
+def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
+    """서버 앱을 만들어 돌려줍니다.
+
+    Args:
+        answer_fn: 질문에 답하는 함수. 시험할 때 가짜 함수를 넣을 수 있습니다.
+                   주지 않으면 서버가 뜰 때 실제 에이전트를 만듭니다.
+    """
+    state: dict[str, AnswerFn | None] = {"answer_fn": answer_fn}
+    # 근거 글을 모으는 통이 에이전트 하나에 하나라서, 두 질문을 동시에 처리하면 근거 글이 섞입니다.
+    # 그래서 질문을 한 번에 하나씩 처리합니다.
+    lock = threading.Lock()
+
+    def get_answer_fn() -> AnswerFn:
+        if state["answer_fn"] is None:
+            state["answer_fn"] = _make_answer_fn()
+        return state["answer_fn"]
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        # 서버가 뜰 때 에이전트를 한 번만 만들어 둡니다. 질문마다 새로 만들지 않습니다.
+        get_answer_fn()
+        yield
+
+    app = FastAPI(title="테니스 정보 도우미", lifespan=lifespan)
+
+    @app.get("/health")
+    def health() -> dict:
+        """서버가 떴는지 확인하는 용도입니다."""
+        return {"status": "ok"}
+
+    @app.post("/query", response_model=QueryResponse)
+    def query(request: QueryRequest) -> QueryResponse:
+        """질문 하나에 답합니다."""
+        try:
+            with lock:
+                result = get_answer_fn()(request.question)
+        except Exception:
+            # 자세한 오류는 서버 기록에만 남기고, 사용자에게는 짧게 알립니다.
+            logger.exception("답을 만드는 중 오류: %s", request.question)
+            raise HTTPException(status_code=500, detail="답을 만드는 중 오류가 났습니다. 잠시 뒤 다시 시도해 주세요.")
+
+        return QueryResponse(
+            answer=result.get("answer", ""),
+            contexts=[ContextItem(doc_id=c["doc_id"], text=c["text"]) for c in result.get("contexts", [])],
+            trace=[
+                TraceStep(step=t.get("step", ""), input=_to_text(t.get("input", "")), output=_to_text(t.get("output", "")))
+                for t in result.get("trace", [])
+            ],
+        )
+
+    return app
+
+
+# uvicorn 이 찾는 앱. 여기서는 앱만 만들고, 실제 모델은 서버가 뜰 때 만듭니다.
+app = create_app()

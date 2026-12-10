@@ -43,6 +43,7 @@ mini_prj/
 ├── TASKS.md                작업 목록. 한 번에 하나씩 함
 ├── PLAN.md                 개발 계획(일정, 구조, 위험)
 ├── ref/                    구조를 참고할 Day 7 실습 코드. 저장소에 올리지 않음
+├── app.py                  질문을 받는 서버. POST /query, GET /health
 ├── src/
 │   ├── loader.py           마크다운을 항목 단위로 쪼갬. 파일 → 분야 규칙(FILE_RULES)이 여기 있음
 │   ├── retriever.py        Chroma 색인과 검색
@@ -75,6 +76,9 @@ mini_prj/
 
 # 매일 수집을 손으로 한 번 실행
 ../.venv/Scripts/python.exe -m src.collect
+
+# 질문을 받는 서버 띄우기 (POST /query, 확인은 GET /health)
+../.venv/Scripts/python.exe -m uvicorn app:app --port 8000
 ```
 
 검토 전 초안으로 시험할 때만 환경 변수 `TENNIS_DATA_DIR`로 `data/drafts`를 가리킵니다. 기본값은 `data/posts`입니다.
