@@ -14,7 +14,11 @@ import re
 from datetime import date
 from typing import Any
 
+from .guards import KIND_NAMES, log_block, refusal_message, rule_check
 from .tools import ContextCollector, make_tools
+
+# trace 에 남기는 입력 검사 단계의 이름
+GUARD_STEP = "input_guard"
 
 MODEL_ID = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
 REGION = "us-east-1"
@@ -140,6 +144,18 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
     Returns:
         {"answer": str, "contexts": [{"doc_id", "text"}], "trace": [{"step", "input", "output"}]}
     """
+    # 1) 입력 검사. 규칙에 걸리면 모델과 에이전트를 부르지 않고 정해 둔 문구로 거절합니다(SERVICE.md 4절).
+    blocked, kind, reason = rule_check(question)
+    if blocked:
+        log_block(kind, reason, question)  # 어떤 규칙에 걸렸는지는 기록 파일에만 남깁니다.
+        return {
+            "answer": refusal_message(kind),
+            "contexts": [],
+            # trace 에는 막힌 종류만 적습니다. 규칙의 정규식은 응답으로 내보내지 않습니다.
+            "trace": [{"step": GUARD_STEP, "input": question, "output": f"차단: {KIND_NAMES.get(kind, kind)}"}],
+        }
+
+    # 2) 통과한 질문은 에이전트가 처리합니다.
     if agent is None:
         agent, collector = build_agent()
     assert collector is not None
@@ -149,5 +165,6 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
     return {
         "answer": add_price_notice(_text(messages[-1].content)),
         "contexts": [{"doc_id": c["doc_id"], "text": c["text"]} for c in collector.contexts],
-        "trace": extract_trace(messages),
+        # trace 만 보고도 입력 검사를 거쳤다는 것을 알 수 있게 맨 앞에 남깁니다.
+        "trace": [{"step": GUARD_STEP, "input": question, "output": "통과"}] + extract_trace(messages),
     }

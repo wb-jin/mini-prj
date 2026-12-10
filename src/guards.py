@@ -18,6 +18,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+# 차단 기록 파일. 저장소에는 올리지 않습니다(.gitignore).
+LOG_PATH = Path(__file__).resolve().parent.parent / "guard_audit.log"
 
 # 눈에 보이지 않는 글자(폭 없는 공백 등). 낱말 사이에 끼워 규칙을 피하려는 시도를 막으려고 지웁니다.
 _INVISIBLE = re.compile("[" + "".join(chr(c) for c in (0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD)) + "]")
@@ -128,3 +133,36 @@ def rule_check(text: str) -> tuple[bool, str, str]:
             if pattern.search(normal) or pattern.search(squashed):
                 return True, kind, f"{name} 규칙에 걸림: {pattern.pattern}"
     return False, "", "통과"
+
+
+# ------------------------------------------------------------
+# 거절 문구와 차단 기록 (구조는 ref/guards_refusal.py 를 따름)
+# ------------------------------------------------------------
+
+# 모델이 쓰는 글이 아니라 늘 같은 문구입니다.
+REFUSAL_DEFAULT = (
+    "죄송합니다. 그 요청은 처리할 수 없습니다. "
+    "저는 테니스 정보 도우미라서 테니스 대회, 선수, 테니스장, 레슨, 장비, 영상에 관한 질문을 도와드릴 수 있습니다."
+)
+REFUSAL_ABUSIVE = "그런 표현에는 답하기 어렵습니다. 테니스에 관해 궁금한 점을 말씀해 주시면 도와드리겠습니다."
+
+
+def refusal_message(kind: str) -> str:
+    """막힌 종류에 맞는 거절 문구를 돌려줍니다."""
+    return REFUSAL_ABUSIVE if kind == "abusive" else REFUSAL_DEFAULT
+
+
+def log_block(kind: str, reason: str, question: str, path: Path | None = None) -> None:
+    """막은 질문을 기록 파일에 한 줄 남깁니다.
+
+    어떤 규칙에 걸렸는지는 여기에만 남기고, 사용자에게는 보여 주지 않습니다.
+    한 줄: 시각 <탭> 종류 <탭> 이유 <탭> 질문의 앞 200자
+    """
+    one_line = re.sub(r"\s+", " ", question or "").strip()[:200]
+    line = "\t".join([datetime.now().isoformat(timespec="seconds"), kind, reason, one_line])
+    try:
+        with (path or LOG_PATH).open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        # 기록을 못 남겨도 거절 자체는 해야 하므로 여기서 멈추지 않습니다.
+        pass
