@@ -10,6 +10,7 @@ SERVICE.md 3절: 도구는 받은 조건으로 꼬리표를 먼저 걸러 낸 �
 import unittest
 from types import SimpleNamespace
 
+from src import retriever
 from src.retriever import matches_filters, search
 
 
@@ -119,6 +120,79 @@ class NothingMatchesTest(unittest.TestCase):
 
     def test_empty_category_gives_nothing(self):
         self.assertEqual(search(FakeStore([]), "news", "테니스", ["2026-12-10"]), [])
+
+
+class EnsureIndexTest(unittest.TestCase):
+    """색인이 비어 있을 때만 새로 만드는지 봅니다. 저장소를 새로 받은 곳에는 색인 폴더가 없습니다."""
+
+    class Store:
+        def __init__(self, size):
+            self._collection = self
+            self.size = size
+
+        def count(self):
+            return self.size
+
+    def test_builds_when_index_is_empty(self):
+        built = []
+
+        def builder(embeddings=None, reset=True):
+            built.append(reset)  # 열려 있는 색인 폴더를 지우지 않도록 reset=False 로 불러야 합니다.
+            return self.Store(5), 5
+
+        store = retriever.ensure_index(opener=lambda embeddings: self.Store(0), builder=builder)
+        self.assertEqual(built, [False])
+        self.assertEqual(retriever.index_size(store), 5)
+
+    def test_does_not_rebuild_when_index_exists(self):
+        def builder(embeddings=None, reset=True):
+            raise AssertionError("이미 있는 색인을 다시 만들면 안 됩니다")
+
+        store = retriever.ensure_index(opener=lambda embeddings: self.Store(447), builder=builder)
+        self.assertEqual(retriever.index_size(store), 447)
+
+
+class RefreshNewsIndexTest(unittest.TestCase):
+    """뉴스 수집 뒤 색인 갱신: 새 기사만 넣고, 사라진 기사는 빼고, 다른 분야는 건드리지 않습니다."""
+
+    class Store:
+        def __init__(self, ids_by_category):
+            self._collection = self
+            self.ids_by_category = ids_by_category
+            self.added: list[str] = []
+            self.deleted: list[str] = []
+
+        def count(self):
+            return sum(len(v) for v in self.ids_by_category.values())
+
+        def get(self, where=None):
+            return {"ids": list(self.ids_by_category.get(where["category"], []))}
+
+        def delete(self, ids):
+            self.deleted += ids
+
+        def add_documents(self, docs, ids):
+            self.added += ids
+            self.categories = [d.metadata["category"] for d in docs]
+
+    def item(self, doc_id, category="news"):
+        return SimpleNamespace(doc_id=doc_id, category=category, category_name="테니스 최근 뉴스", group="", title=doc_id,
+                               tags="", links=[], text=f"{doc_id} 본문")
+
+    def test_adds_new_articles_and_removes_gone_ones(self):
+        store = self.Store({"news": ["news/어제#가", "news/어제#사라진 기사"], "courts": ["courts.md#장충"]})
+        items = [self.item("news/어제#가"), self.item("news/오늘#나"), self.item("news/오늘#다"), self.item("courts.md#장충", "courts")]
+        result = retriever.refresh_news_index(store=store, items=items)
+        self.assertEqual(result, (2, 1))
+        self.assertEqual(store.added, ["news/오늘#나", "news/오늘#다"])
+        self.assertEqual(store.deleted, ["news/어제#사라진 기사"])
+        # 뉴스가 아닌 글은 넣지도 빼지도 않습니다.
+        self.assertEqual(store.categories, ["news", "news"])
+
+    def test_nothing_to_do_when_already_in_sync(self):
+        store = self.Store({"news": ["news/어제#가"]})
+        self.assertEqual(retriever.refresh_news_index(store=store, items=[self.item("news/어제#가")]), (0, 0))
+        self.assertEqual((store.added, store.deleted), ([], []))
 
 
 if __name__ == "__main__":

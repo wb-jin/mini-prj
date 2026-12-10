@@ -16,6 +16,12 @@
 - 매체: 강원일보
 - 원문 링크: https://news.google.com/rss/articles/CBMiW0FVX3lxTE1RWHg3Wlp1QV9TMjE1NXJORk11RmMtbkRGYmpGNGhkSy1tX1Q2Z1FzYkg2a1dqOVk3X2k2RmZjM05fSGdLYWFpa0hjNGlGQUxKbzZhQ0NkY1Vvazg?oc=5
 
+### 술 취해 여성 선수에 폭언→뺨까지 맞았다?…’테니스 악동’ 키리오스 발끈
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 17:02
+- 매체: MHN스포츠
+- 원문 링크: https://news.google.com/rss/articles/CBMiY0FVX3lxTE5yYnNVcFNXSG93aldULUh3WGwwaDNqVWlaN3JyeVJ1c1hWcnRFQ19od09DWHVNblJVZG5KaTN3TkVaaDdQTUNaMnBNaGt4WnFsd2Z2OUFmeG5hMkNJUE83eFJidw?oc=5
+
 ### “지능적이고 섬세한 플레이로 테니스팬들을 매료시켰다”…흐발린스카, GQ 폴란드 매거진 선정 ‘올해의 인물’
 - 분류: 최근 소식 · 2026년 · 2026-12-07
 - 게시 시각: 2026-12-07 17:00
@@ -33,6 +39,12 @@
 - 게시 시각: 2026-12-07 17:00
 - 매체: 테니스코리아
 - 원문 링크: https://news.google.com/rss/articles/CBMiakFVX3lxTFBRM1FNNS1HeWJHMU52ZTdDVEtfYUJfNE9iSVlPQzZyek5jTWNMTWNUTVRmUkoybWRzZnRKV2VKNGlhVE9FNFZIUjFBSjVNWEFEakMtaDZxdTVaN2ZqQkpaQWZibk1Pb3VocFE?oc=5
+
+### 2026 테니스 윔블던 - 영국, 런던 | 결과
+- 분류: 최근 소식 · 2026년 · 2026-12-07
+- 게시 시각: 2026-12-07 17:00
+- 매체: Olympic Channel
+- 원문 링크: https://news.google.com/rss/articles/CBMieEFVX3lxTE5QTnNVdVBXVjhVWkVzcnM4ajc4UkdkamZzVG85RFhoZGtNT09UWVpSZTAyUUZ1a3Z0S3VkR2NWeU1GS1ozb0c3ZTFuQlZHTG1HWVZRS21JdFpPa05wOVZraE92WVhXWjRRcXltbTRjQ2t4ak9xQVJWcA?oc=5
 
 ### ‘계약결혼’ 정현·민현의 선택, 연장일까 종료일까 : 연예
 - 분류: 최근 소식 · 2026년 · 2026-12-07

@@ -285,8 +285,34 @@ def collect(search_fn=None, now: datetime | None = None, news_dir: Path | None =
     return changed_days
 
 
+def refresh_index(refresh_fn=None) -> bool:
+    """방금 적은 기사를 색인에 넣습니다. 이것을 해야 그날 기사가 뉴스 도구로 찾아집니다.
+
+    색인 갱신이 실패해도(자격 증명이 없거나 네트워크가 끊긴 경우) 수집은 실패로 치지 않습니다.
+    기사 파일은 이미 적혀 있으므로 나중에 python -m src.retriever 로 색인을 다시 만들면 됩니다.
+
+    Args:
+        refresh_fn: 시험할 때 가짜 갱신 함수를 넣는 자리. () -> (넣은 수, 뺀 수)
+    """
+    try:
+        if refresh_fn is None:
+            from dotenv import find_dotenv, load_dotenv
+
+            load_dotenv(find_dotenv(usecwd=True))  # 임베딩 모델을 부르려면 AWS 키가 필요합니다.
+            from . import retriever
+
+            refresh_fn = retriever.refresh_news_index
+        added, removed = refresh_fn()
+    except Exception as error:
+        print(f"색인 갱신 실패 ({type(error).__name__}: {error}). 기사 파일은 적혔습니다. python -m src.retriever 로 색인을 다시 만들 수 있습니다.")
+        return False
+    print(f"색인 갱신: 뉴스 {added}건 넣음, {removed}건 뺌")
+    return True
+
+
 if __name__ == "__main__":
     # 윈도우 콘솔에서 한글이 깨지지 않도록 출력 인코딩을 맞춥니다.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     collect()
+    refresh_index()

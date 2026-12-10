@@ -107,7 +107,8 @@ def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = N
     if search_fn is None:
         from . import retriever
 
-        store = retriever.open_index()
+        # 색인이 비어 있으면(저장소를 새로 받은 곳) 여기서 한 번 만듭니다.
+        store = retriever.ensure_index()
 
         def search_fn(category: str, query: str, filters: list[str]) -> list[dict]:
             return retriever.search(store, category, query, filters)

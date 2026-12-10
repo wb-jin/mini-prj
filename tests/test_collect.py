@@ -143,5 +143,25 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(sum(len(titles_in(f)) for f in files), 40)
 
 
+class RefreshIndexTest(unittest.TestCase):
+    """수집 뒤 색인 갱신이 실패해도 수집 자체는 멈추지 않는지 봅니다."""
+
+    def test_reports_what_was_added(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertTrue(collector.refresh_index(refresh_fn=lambda: (3, 1)))
+        self.assertIn("뉴스 3건 넣음, 1건 뺌", out.getvalue())
+
+    def test_failure_is_reported_but_not_raised(self):
+        def broken():
+            raise RuntimeError("자격 증명 없음")
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertFalse(collector.refresh_index(refresh_fn=broken))
+        self.assertIn("색인 갱신 실패", out.getvalue())
+        self.assertIn("python -m src.retriever", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

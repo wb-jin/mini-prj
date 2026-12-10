@@ -15,10 +15,10 @@
 | `data/` | 사용한 문서 | 검토한 글 28개가 `data/posts/`에 있음. 뉴스, 가격표도 있음 | 없음 |
 | `POST /query` | `answer`, `contexts`, `trace` 반환 | `app.py`로 동작함. `session_id`를 보내면 대화를 기억함 | 없음 |
 | `evaluation/round1_report.md` | Day 9, 1차 평가 | 26문항 중 18문항 통과(69%), 가드레일 문항 100% | 없음 (처음 잰 값을 그대로 둠) |
-| `evaluation/round2_report.md` | Day 10, 개선폭 명시 | 없음. 고친 뒤 다시 돌려 26문항이 모두 통과하는 것은 확인함 | Day 10에 정식으로 실행 |
-| RAGAS 지표 4종 | context_recall, context_precision, faithfulness, answer_relevancy | `evaluation/ragas_round1.md`에 있음. faithfulness 0.94 | 2차 평가 때 다시 실행 |
-| `README.md` | 템플릿(패턴, 아키텍처, 평가 결과, 회고) | 없음 | Day 10 오전 |
-| `requirements.txt` | 필수 | 없음 | Day 10 오전 |
+| `evaluation/round2_report.md` | Day 10, 개선폭 명시 | 26문항 모두 통과(100%), 1차 대비 +8건 (2026-12-10) | Day 10에 더 고치면 다시 실행 |
+| RAGAS 지표 4종 | context_recall, context_precision, faithfulness, answer_relevancy | `evaluation/ragas_round1.md`, `ragas_round2.md`에 있음. 2차 faithfulness 0.95 | 없음 |
+| `README.md` | 템플릿(패턴, 아키텍처, 평가 결과, 회고) | 작성함 | 없음 |
+| `requirements.txt` | 필수 | 작성함 | 깨끗한 폴더에서 설치해 확인 |
 | 시연 캡처본 | 제출 폼에 첨부 | 없음 | Day 10 |
 
 ## 2. 개발에 필요한 것
@@ -43,8 +43,7 @@
 ### 아직 없는 것
 
 - `README.md`, `requirements.txt`, 시연 캡처
-- 서버가 뜰 때 색인이 없으면 만드는 동작 (색인 폴더는 저장소에 올라가지 않음)
-- 뉴스 수집 뒤 색인 자동 갱신, 뉴스를 최근 순으로 답하기 (미뤄 둔 작업)
+- 뉴스를 최근 순으로 답하기 (미뤄 둔 작업)
 
 ## 3. 지금의 구조
 

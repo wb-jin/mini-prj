@@ -40,6 +40,24 @@ def _default_embeddings():
     return BedrockEmbeddings(model_id=EMBED_MODEL, region_name=REGION)
 
 
+def _to_document(item):
+    """자료 항목 하나를 색인에 넣을 모양으로 바꿉니다."""
+    from langchain_core.documents import Document
+
+    return Document(
+        page_content=item.text,
+        metadata={
+            "doc_id": item.doc_id,
+            "category": item.category,
+            "category_name": item.category_name,
+            "group": item.group,
+            "title": item.title,
+            "tags": item.tags,
+            "links": "\n".join(item.links),
+        },
+    )
+
+
 def build_index(source_dir: str | Path | None = None, embeddings=None, reset: bool = True):
     """자료 폴더를 읽어 Chroma 색인을 새로 만듭니다.
 
@@ -53,21 +71,7 @@ def build_index(source_dir: str | Path | None = None, embeddings=None, reset: bo
     if reset and PERSIST_DIR.exists():
         shutil.rmtree(PERSIST_DIR)  # 예전 색인이 남아 있으면 지운 글이 계속 검색됩니다.
 
-    docs = [
-        Document(
-            page_content=item.text,
-            metadata={
-                "doc_id": item.doc_id,
-                "category": item.category,
-                "category_name": item.category_name,
-                "group": item.group,
-                "title": item.title,
-                "tags": item.tags,
-                "links": "\n".join(item.links),
-            },
-        )
-        for item in items
-    ]
+    docs = [_to_document(item) for item in items]
     store = Chroma(
         persist_directory=str(PERSIST_DIR),
         collection_name=COLLECTION_NAME,
@@ -87,6 +91,54 @@ def open_index(embeddings=None):
         collection_name=COLLECTION_NAME,
         embedding_function=embeddings or _default_embeddings(),
     )
+
+
+def index_size(store) -> int:
+    """색인에 들어 있는 항목 수를 돌려줍니다."""
+    return store._collection.count()
+
+
+def ensure_index(embeddings=None, opener=None, builder=None):
+    """색인을 엽니다. 비어 있으면 자료 폴더를 읽어 새로 만듭니다.
+
+    색인 폴더(chroma_db)는 저장소에 올리지 않으므로, 저장소를 새로 받은 곳에서는 처음 한 번 만들어야 합니다.
+    opener, builder 는 시험할 때 가짜를 넣는 자리입니다.
+    """
+    store = (opener or open_index)(embeddings)
+    if index_size(store) > 0:
+        return store
+    # 방금 연 색인 폴더를 지우지 않고 그 안에 채웁니다. 윈도우에서는 열려 있는 색인 파일을 지울 수 없습니다.
+    store, _ = (builder or build_index)(embeddings=embeddings, reset=False)
+    return store
+
+
+def refresh_news_index(embeddings=None, store=None, items=None) -> tuple[int, int]:
+    """뉴스만 색인과 맞춥니다. 수집기가 기사를 적은 뒤에 부릅니다.
+
+    색인에 없는 기사를 넣고, 파일에서 사라진 기사를 뺍니다. 다른 분야의 글은 건드리지 않으므로
+    새 기사 수만큼만 임베딩을 계산합니다. 색인이 비어 있으면 전체를 만듭니다.
+
+    Args:
+        store, items: 시험할 때 가짜 색인과 항목을 넣는 자리
+
+    Returns:
+        (넣은 기사 수, 뺀 기사 수)
+    """
+    store = store or open_index(embeddings)
+    if index_size(store) == 0:
+        _, count = build_index(embeddings=embeddings, reset=False)
+        return count, 0
+    all_items = items if items is not None else load_items(data_dir())
+    news = [item for item in all_items if item.category == "news"]
+    existing = set(store.get(where={"category": "news"})["ids"])
+    wanted = {item.doc_id for item in news}
+    to_add = [item for item in news if item.doc_id not in existing]
+    to_delete = sorted(existing - wanted)
+    if to_delete:
+        store.delete(ids=to_delete)
+    if to_add:
+        store.add_documents([_to_document(item) for item in to_add], ids=[item.doc_id for item in to_add])
+    return len(to_add), len(to_delete)
 
 
 def _norm(text: str) -> str:
@@ -168,3 +220,12 @@ def search(store, category: str, query: str, filters: list[str] | None = None, k
         )
     scored.sort(key=lambda pair: pair[0])
     return [item for _, item in scored[:k]]
+
+
+if __name__ == "__main__":
+    # 색인을 손으로 다시 만들 때: python -m src.retriever
+    from dotenv import find_dotenv, load_dotenv
+
+    load_dotenv(find_dotenv(usecwd=True))
+    _, built = build_index()
+    print(f"색인을 만들었습니다: {built}건 (자료 폴더: {data_dir()})")
