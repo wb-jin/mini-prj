@@ -56,6 +56,7 @@ mini_prj/
 │   ├── news/               매일 수집한 뉴스. 게시 날짜별 폴더, 기사는 한 곳에만. 검토 없이 에이전트가 읽음
 │   ├── drafts/             검토 전 초안. 저장소에 올리지 않음
 │   └── prices/             가격표 CSV (레슨, 라켓, 테니스화, 코트 대여)
+├── tests/                  규칙 코드 시험. 모델을 부르지 않고 몇 초 안에 끝남
 └── evaluation/
     ├── test_queries.csv    인-아웃 세트 (채점 대상)
     ├── run_eval.py         평가 실행과 리포트 작성
@@ -76,6 +77,9 @@ mini_prj/
 
 # 매일 수집을 손으로 한 번 실행
 ../.venv/Scripts/python.exe -m src.collect
+
+# 규칙 코드 시험 (모델을 부르지 않음. 코드를 고친 뒤에는 이것부터 돌림)
+../.venv/Scripts/python.exe -m unittest discover -s tests -v
 
 # 질문을 받는 서버 띄우기 (POST /query, 확인은 GET /health)
 ../.venv/Scripts/python.exe -m uvicorn app:app --port 8000

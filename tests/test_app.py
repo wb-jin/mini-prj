@@ -1,0 +1,85 @@
+"""서버 응답 모양 시험.
+
+SERVICE.md 3절 "답변 형식": POST /query 에 {"question": "..."} 을 보내면
+answer, contexts, trace 가 돌아온다.
+
+가짜 답변 함수를 넣어 서버의 모양만 봅니다. 모델은 부르지 않습니다.
+"""
+
+import logging
+import sys
+import unittest
+
+from fastapi.testclient import TestClient
+
+from app import create_app
+
+
+def fake_answer(question: str) -> dict:
+    return {
+        "answer": f"가짜 답: {question}",
+        "contexts": [{"doc_id": "pro_players.md#정현", "text": "정현 소개", "source": "모아 둔 글"}],
+        "trace": [{"step": "search_pro_players", "input": {"query": "정현", "group": ""}, "output": "글 조각"}],
+    }
+
+
+def broken_answer(question: str) -> dict:
+    raise RuntimeError("일부러 낸 오류")
+
+
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(create_app(fake_answer))
+
+    def test_query_returns_three_fields(self):
+        response = self.client.post("/query", json={"question": "정현 선수 알려줘"})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(sorted(body), ["answer", "contexts", "trace"])
+        self.assertEqual(body["answer"], "가짜 답: 정현 선수 알려줘")
+
+    def test_contexts_have_doc_id_and_text_only(self):
+        body = self.client.post("/query", json={"question": "정현 선수 알려줘"}).json()
+        self.assertEqual(body["contexts"], [{"doc_id": "pro_players.md#정현", "text": "정현 소개"}])
+
+    def test_trace_values_are_strings(self):
+        step = self.client.post("/query", json={"question": "정현 선수 알려줘"}).json()["trace"][0]
+        self.assertEqual(sorted(step), ["input", "output", "step"])
+        # 도구에 넘긴 값은 묶음이지만, 응답에서는 글자(JSON)로 나갑니다. 한글은 깨지지 않습니다.
+        self.assertEqual(step["input"], '{"query": "정현", "group": ""}')
+        self.assertEqual(step["step"], "search_pro_players")
+
+    def test_question_is_trimmed(self):
+        body = self.client.post("/query", json={"question": "  정현 선수 알려줘  "}).json()
+        self.assertEqual(body["answer"], "가짜 답: 정현 선수 알려줘")
+
+    def test_blank_or_missing_question_is_rejected(self):
+        for payload in ({"question": ""}, {"question": "   "}, {}, {"question": None}):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.client.post("/query", json=payload).status_code, 422)
+
+    def test_health(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_error_inside_gives_500_with_short_message(self):
+        client = TestClient(create_app(broken_answer), raise_server_exceptions=False)
+        logging.disable(logging.CRITICAL)  # 일부러 낸 오류의 기록이 시험 출력에 섞이지 않게 합니다.
+        try:
+            response = client.post("/query", json={"question": "아무거나"})
+        finally:
+            logging.disable(logging.NOTSET)
+        self.assertEqual(response.status_code, 500)
+        self.assertIn("오류가 났습니다", response.json()["detail"])
+        # 안쪽 오류 내용은 사용자에게 보여 주지 않습니다.
+        self.assertNotIn("일부러 낸 오류", response.text)
+
+    def test_app_import_does_not_load_the_model_library(self):
+        # 앱을 불러오는 것만으로 Bedrock 라이브러리가 따라 불려 오면 안 됩니다.
+        self.assertNotIn("langchain_aws", sys.modules)
+        self.assertNotIn("boto3", sys.modules)
+
+
+if __name__ == "__main__":
+    unittest.main()

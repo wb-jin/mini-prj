@@ -277,7 +277,11 @@ def collect(search_fn=None, now: datetime | None = None, news_dir: Path | None =
         if write_day(news_dir, day, by_day.get(day, []), pinned_by_folder.get(day, [])):
             changed_days.append(day)
         print(f"{day}: 기사 {len(by_day.get(day, []))}건")
-    print(f"새로 보탠 기사 {added}건 · 내용이 바뀐 날짜 {len(changed_days)}개 → {news_dir.relative_to(BASE_DIR).as_posix()}/")
+    try:
+        shown = news_dir.relative_to(BASE_DIR).as_posix()
+    except ValueError:
+        shown = news_dir.as_posix()  # 프로젝트 폴더 밖(시험용 임시 폴더 등)이면 경로를 그대로 보여 줍니다.
+    print(f"새로 보탠 기사 {added}건 · 내용이 바뀐 날짜 {len(changed_days)}개 → {shown}/")
     return changed_days
 
 
