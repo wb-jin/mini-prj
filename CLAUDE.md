@@ -128,10 +128,12 @@ curl -X POST http://127.0.0.1:8000/query -H "Content-Type: application/json" -d 
 | `search_lessons` | 레슨 | 위치, 실내/실외 |
 | `search_gear` | 구매처, 신제품 라켓, 테니스화, 할인 | 종류 |
 | `search_videos` | 유튜브, 인스타그램 | 매체 |
-| `search_news` | 최근 뉴스 (매일 저녁 모은 기사, 게시 날짜별) | 날짜 |
+| `search_news` | 최근 뉴스 (매일 저녁 모은 기사, 게시 날짜별) | 날짜, 최근 며칠 치(`recent_days`) |
 | `estimate_start_cost` | 비용 계산 | 레슨 형태, 주당 횟수, 개월 수 |
 
-숫자 계산은 모델에게 시키지 않고 `src/cost.py`의 코드가 합니다.
+숫자 계산은 모델에게 시키지 않고 `src/cost.py`의 코드가 합니다. 뉴스의 최근 순 정렬과 요일 계산도 `src/tools.py`의 코드가 합니다.
+
+서버(`app.py`)는 질문을 1,000자까지 받고(422), 요청 본문 20KB(413), 한 곳에서 1분에 30번(429)까지만 받습니다. 숫자는 `app.py` 위쪽의 `MAX_QUESTION_CHARS`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`에 있습니다.
 
 ## 질문 하나가 처리되는 순서
 

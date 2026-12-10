@@ -4,6 +4,30 @@
 
 ## 2026-12-10
 
+### 함안군 공설운동장 테니스장, 정비 8개월 만에 부실공사 논란
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 16:44
+- 매체: 경남뉴스
+- 원문 링크: https://news.google.com/rss/articles/CBMiaEFVX3lxTE1nWTNRS284ME1xTHg5SmtocHVELU91XzFZZlZ3cTJyYlhsMUVqUGpBOWZRc2VSV1gzeWFRTkxJWGhwcThuM2ZzbkhneW1yS0xMa21aQmE3amg2a29VUldwbUlUMUVhTXA3?oc=5
+
+### Next Gen ATP Finals, 심각한 승점 손실
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 16:12
+- 매체: Laodong.vn
+- 원문 링크: https://news.google.com/rss/articles/CBMigwFBVV95cUxNX01oTzdRVUkzWHljbExVaFVRYjRSOGhrYUpvSlNHcVM3dTJkbkdxM1NPX01tODZ1eGJQRUdHR2daWTFoUlBhUnd3bkMzWWdZbjVxTVRtckxINVRVRGJaRXVXQzhuajJxM3o1YzFSQ3VoNUlUV1lqSmJjY3hVMkNSbzg5VQ?oc=5
+
+### "눈을 어디에 둬야 할지" 日 31세 미녀 프로테니스 선수의 파격 변신…과감한 비키니 자태에 열도 들썩
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 15:37
+- 매체: MHN스포츠
+- 원문 링크: https://news.google.com/rss/articles/CBMiY0FVX3lxTE1kejFJU3VuZmNxbnZscF8tRFJwLXl3eWF4cWxLUGs5OGgxNVNkaXVuM1U3NHpPdjNzV0hCU3ROcVMtNnlRM0czV05KbGd4UVBQNmxIbkY3LTlaeVJkY1k1S0pubw?oc=5
+
+### 여자 테니스 스타가 대회 불참하면 임신?…31세 美 메이저 챔피언, 결국 참다못해 입 열었다
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 15:27
+- 매체: MHN스포츠
+- 원문 링크: https://news.google.com/rss/articles/CBMiY0FVX3lxTE1rWXFUZTNoVFVjdEI2V2FnNlhjM3Fyd2hsVlhQU0VrNUFJTW1MYWZ0NGxMSzlOaGRyT3hXUmNjaXFJS1dDTHRKdG9lS3psbDBfSGM0OURjaWdDTW9WT3F4ejhiaw?oc=5
+
 ### 조코비치가 들으면 서운하겠네…’흙신’ 나달의 거침없는 발언 “25번째 우승은 못 할 것”
 - 분류: 최근 소식 · 2026년 · 2026-12-10
 - 게시 시각: 2026-12-10 12:21
@@ -57,6 +81,12 @@
 - 게시 시각: 2026-12-10 09:28
 - 매체: Vietnam.vn
 - 원문 링크: https://news.google.com/rss/articles/CBMijgFBVV95cUxNUy1td213Q054ZXJwbUNfMXJxQ0pqZ183eU1adHNZV0ZsUDVlamNPTkFQZDZoYWZ6TEl6VThTVEw1OV82RlBseWFYYkpOeHJScUVzYnZ5Q1dyVWZZQzluUUE1Sk4zYk12YXdZZV9yMkw1QnpZbml5aFJQckpYUVFlYmlZRE82MWIzQVk3UE1n?oc=5
+
+### Coco Gauff 대 Elise Mertens 테니스 H2H: 상대 전적 1-1 & 경기 결과 | All Football
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 08:42
+- 매체: 懂球帝
+- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTE9GNjh4WEQ4VFpHVE9KeUZ4Ri1BS19JUlllSUN0c253RWtTdVEwZ0djaE4xVmlod09NTVBMTjVHdEFWdUdQNktWTUJodWtLY01mdzh5eWhuQWNfYWhxUDhCRlF6UzZCZw?oc=5
 
 ### [금융가 이모저모] 이찬진 금감원장이 테니스 복식 우승?…"카풀도 OK"
 - 분류: 최근 소식 · 2026년 · 2026-12-10

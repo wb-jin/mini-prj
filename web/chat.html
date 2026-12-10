@@ -267,7 +267,7 @@
   <div class="column">
     <form id="form">
       <label class="sr" for="question">질문</label>
-      <textarea id="question" rows="1" placeholder="질문을 입력하세요" autocomplete="off"></textarea>
+      <textarea id="question" rows="1" maxlength="1000" placeholder="질문을 입력하세요 (1,000자까지)" autocomplete="off"></textarea>
       <button type="submit" id="send">보내기</button>
     </form>
     <p class="hint">Enter로 보내고 Shift+Enter로 줄을 바꿉니다. 금액은 현재 금액과 차이가 있을 수 있습니다.</p>
@@ -526,7 +526,7 @@
       .then(function (response) {
         if (!response.ok) {
           return response.json().then(function (data) {
-            fail(typeof data.detail === "string" ? data.detail : "질문을 처리하지 못했습니다. 질문을 확인하고 다시 보내 주세요.");
+            fail(typeof data.detail === "string" ? data.detail : "질문을 처리하지 못했습니다. 질문은 1,000자까지 보낼 수 있습니다.");
           });
         }
         // 서버가 한 줄에 하나씩 보내는 진행 단계와 답을 차례로 읽습니다.
@@ -609,6 +609,8 @@
       if (!item) { return; }
       var link = document.getElementById("news-link");
       link.textContent = item.title;
+      // 웹 주소(http, https)가 아니면 링크로 걸지 않습니다.
+      if (!/^https?:\/\//.test(item.url || "")) { return; }
       link.setAttribute("href", item.url);
       document.getElementById("news-when").textContent = item.source + " · " + item.published;
       document.getElementById("news").hidden = false;

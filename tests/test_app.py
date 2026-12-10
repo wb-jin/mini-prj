@@ -134,6 +134,59 @@ class AppTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("text/html", page.headers["content-type"])
 
+    def test_too_long_question_is_rejected_before_the_model(self):
+        seen_sessions.clear()
+        response = self.client.post("/query", json={"question": "가" * 1001})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.client.post("/query", json={"question": "가" * 1000}).status_code, 200)
+        # 거절된 질문은 답변 함수(모델)까지 가지 않습니다.
+        self.assertEqual(len(seen_sessions), 1)
+
+    def test_oversized_request_is_rejected(self):
+        seen_sessions.clear()
+        response = self.client.post("/query", json={"question": "정현", "session_id": None, "extra": "가" * 30000})
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(seen_sessions, [])
+
+    def test_too_many_questions_from_one_place_are_rejected(self):
+        seen_sessions.clear()
+        client = TestClient(create_app(fake_answer, rate_limit=3))
+        codes = [client.post("/query", json={"question": "정현"}).status_code for _ in range(5)]
+        self.assertEqual(codes, [200, 200, 200, 429, 429])
+        self.assertEqual(len(seen_sessions), 3)
+        # 화면과 상태 확인은 횟수 제한에 걸리지 않습니다.
+        self.assertEqual(client.get("/health").status_code, 200)
+        self.assertEqual(client.get("/").status_code, 200)
+        # 채팅 화면이 쓰는 창구에도 같은 제한이 걸립니다.
+        self.assertEqual(client.post("/query/stream", json={"question": "정현"}).status_code, 429)
+
+    def test_request_without_a_stated_size_is_rejected(self):
+        seen_sessions.clear()
+
+        def pieces():
+            yield b'{"question": "'
+            yield "정현".encode("utf-8") + b'"}'
+
+        response = self.client.post("/query", content=pieces(), headers={"Content-Type": "application/json"})
+        self.assertEqual(response.status_code, 411)
+        self.assertEqual(seen_sessions, [])
+
+    def test_responses_carry_protective_headers(self):
+        page = self.client.get("/")
+        self.assertEqual(page.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(page.headers["X-Frame-Options"], "SAMEORIGIN")
+        policy = page.headers["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", policy)
+        self.assertIn("object-src 'none'", policy)
+        self.assertEqual(self.client.post("/query", json={"question": "정현"}).headers["X-Content-Type-Options"], "nosniff")
+
+    def test_chat_page_escapes_text_before_showing_it(self):
+        html = self.client.get("/").text
+        # 답은 글자를 먼저 안전하게 바꾼 뒤에만 HTML로 넣고, 질문과 처리 과정은 글자 그대로 넣습니다.
+        self.assertIn("var out = escapeHtml(text);", html)
+        self.assertEqual(html.count(".innerHTML = render("), 1)
+        self.assertIn('maxlength="1000"', html)
+
     def test_health(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)

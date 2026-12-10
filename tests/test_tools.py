@@ -77,5 +77,77 @@ class ToolsTest(unittest.TestCase):
         self.assertIn("원문 링크: http://example.com/a", text)
 
 
+class NewsRecencyTest(unittest.TestCase):
+    """뉴스 도구: 최근 날짜부터 답하고, 요일은 코드가 계산해 적습니다."""
+
+    @staticmethod
+    def hit(day, title, matched=True):
+        return {"doc_id": f"news/{day}/tennis_news.md#{day}#{title}", "title": title, "text": f"[{title}] 게시 시각: {day} 10:00",
+                "links": [f"https://example.com/{title}"], "matched": matched}
+
+    def tool(self, search_fn):
+        from datetime import date
+
+        from src.tools import ContextCollector, make_tools
+
+        self.collector = ContextCollector()
+        tools = make_tools(search_fn, self.collector, today_fn=lambda: date(2026, 12, 10))
+        return next(tool for tool in tools if tool.name == "search_news")
+
+    def test_results_are_ordered_newest_first(self):
+        hits = [self.hit("2026-12-05", "닷새"), self.hit("2026-12-09", "어제"), self.hit("2026-12-07", "사흘 전")]
+        text = self.tool(lambda category, query, filters: hits).invoke({"query": "이알라"})
+        self.assertLess(text.index("어제"), text.index("사흘 전"))
+        self.assertLess(text.index("사흘 전"), text.index("닷새"))
+
+    def test_weekday_comes_from_code(self):
+        # 2026년 12월 7일은 월요일입니다. 모델이 요일을 지어내지 않도록 도구 결과에 적어 줍니다.
+        text = self.tool(lambda category, query, filters: [self.hit("2026-12-07", "기사")]).invoke({"query": "소식"})
+        self.assertIn("게시 날짜: 2026-12-07 (월요일)", text)
+
+    def test_recent_days_looks_at_the_latest_dates_first(self):
+        asked = []
+
+        def search(category, query, filters):
+            asked.append(filters)
+            day = filters[0]
+            if day == "2026-12-10":
+                return [self.hit(day, f"오늘 {n}") for n in range(5)]
+            if day == "2026-12-09":
+                return []  # 그 날짜에 기사가 없는 날
+            return [self.hit(day, f"{day} 기사 {n}") for n in range(4)]
+
+        text = self.tool(search).invoke({"query": "테니스 소식", "recent_days": 7})
+        # 오늘부터 하루씩 거슬러 올라가며 찾고, 충분히 모이면 멈춥니다.
+        self.assertEqual(asked[:3], [["2026-12-10"], ["2026-12-09"], ["2026-12-08"]])
+        self.assertLess(len(asked), 7)
+        # 한 날짜에서 세 건까지만 가져오고, 맨 앞은 가장 최근 날짜의 기사입니다.
+        self.assertIn("오늘 2", text)
+        self.assertNotIn("오늘 3", text)
+        self.assertLess(text.index("오늘 0"), text.index("2026-12-08 기사 0"))
+        self.assertLessEqual(len(self.collector.contexts), 8)
+
+    def test_recent_days_ignores_results_that_do_not_match_the_date(self):
+        # 그 날짜의 기사가 없어서 조건 없이 찾아온 글은 그 날짜 기사로 치지 않습니다.
+        def search(category, query, filters):
+            if filters:
+                return [self.hit("2026-11-01", "예전 기사", matched=False)]
+            return [self.hit("2026-11-01", "예전 기사")]
+
+        text = self.tool(search).invoke({"query": "테니스 소식", "recent_days": 3})
+        self.assertIn("예전 기사", text)
+        self.assertIn("게시 날짜: 2026-11-01", text)
+
+    def test_specific_date_is_used_as_before(self):
+        asked = []
+
+        def search(category, query, filters):
+            asked.append(filters)
+            return [self.hit("2026-12-09", "기사")]
+
+        self.tool(search).invoke({"query": "소식", "date": "2026-12-09", "recent_days": 7})
+        self.assertEqual(asked, [["2026-12-09"]])
+
+
 if __name__ == "__main__":
     unittest.main()

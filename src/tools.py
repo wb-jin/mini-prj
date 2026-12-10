@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Callable
 
 from langchain_core.tools import tool
@@ -28,6 +29,29 @@ class ContextCollector:
         self.contexts.append({"doc_id": doc_id, "text": text, "source": source})
 
 
+WEEKDAYS = "월화수목금토일"
+# 최근 소식을 찾을 때 한 날짜에서 가져오는 기사 수와, 모두 합쳐 가져오는 기사 수
+NEWS_PER_DAY = 3
+NEWS_TOTAL = 8
+NEWS_MAX_DAYS = 14
+
+
+def news_day(doc_id: str) -> date | None:
+    """뉴스 글의 게시 날짜를 돌려줍니다. 뉴스 글의 이름은 "news/2026-12-09/..." 모양입니다. 뉴스가 아니면 None."""
+    parts = doc_id.split("/")
+    if len(parts) < 3 or parts[0] != "news":
+        return None
+    try:
+        return date.fromisoformat(parts[1])
+    except ValueError:
+        return None
+
+
+def newest_first(hits: list[dict]) -> list[dict]:
+    """뉴스 글을 최근 날짜부터 늘어놓습니다. 같은 날짜 안에서는 찾아온 순서(질문과 비슷한 순서)를 그대로 둡니다."""
+    return sorted(hits, key=lambda hit: news_day(hit["doc_id"]) or date.min, reverse=True)
+
+
 def _format_hits(category: str, hits: list[dict]) -> str:
     """검색 결과를 모델이 읽기 좋은 글로 바꿉니다. 항목마다 출처를 붙입니다."""
     name = CATEGORY_NAMES.get(category, category)
@@ -36,11 +60,14 @@ def _format_hits(category: str, hits: list[dict]) -> str:
     parts = []
     for hit in hits:
         links = "\n".join(f"원문 링크: {u}" for u in hit["links"][:3])
-        parts.append(f"<글 출처=\"테니스 정보 도우미 DB · {name} · {hit['title']}\">\n{hit['text']}\n{links}\n</글>")
+        # 뉴스는 게시 날짜와 요일을 코드가 계산해 적어 줍니다. 모델이 요일을 스스로 계산하면 틀릴 때가 있습니다.
+        day = news_day(hit["doc_id"])
+        when = f"게시 날짜: {day.isoformat()} ({WEEKDAYS[day.weekday()]}요일)\n" if day else ""
+        parts.append(f"<글 출처=\"테니스 정보 도우미 DB · {name} · {hit['title']}\">\n{when}{hit['text']}\n{links}\n</글>")
     return "\n\n".join(parts)
 
 
-def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector) -> list:
+def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector, today_fn: Callable[[], date] = date.today) -> list:
     """검색 도구 여덟 개와 비용 계산 도구 하나를 만들어 돌려줍니다.
 
     Args:
@@ -51,6 +78,11 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
     def run(category: str, query: str, filters: list[str]) -> str:
         wanted = [f for f in filters if f]
         hits = search_fn(category, query, wanted)
+        if category == "news":
+            hits = newest_first(hits)
+        return finish(category, hits, wanted)
+
+    def finish(category: str, hits: list[dict], wanted: list[str]) -> str:
         for hit in hits:
             collector.add(hit["doc_id"], hit["text"], "테니스 정보 도우미 DB")
         text = _format_hits(category, hits)
@@ -134,7 +166,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
         return run("videos", query, [platform])
 
     @tool
-    def search_news(query: str, date: str = "") -> str:
+    def search_news(query: str, date: str = "", recent_days: int = 0) -> str:
         """최근 테니스 뉴스(매일 저녁 모은 기사의 제목과 링크, 게시 날짜별로 정리)에서 찾는다.
         "최근 소식", "요즘", "이번 주", "오늘" 같은 질문이나 선수·대회의 새 소식을 물을 때 쓴다.
 
@@ -142,8 +174,24 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
             query: 검색어 (예: "이알라", "호주오픈 엔트리", "홍성찬")
             date: "오늘", "어제", "12월 9일"처럼 특정 날짜를 가리키면 그 날짜를 "2026-12-09" 모양으로 적는다.
                   날짜를 가리키지 않으면 비워 둔다.
+            recent_days: "최근", "요즘", "이번 주"처럼 요사이 소식을 물으면 며칠 치를 볼지 적는다(이번 주, 최근은 7).
+                  최근 날짜의 기사부터 찾아 준다. 특정 날짜를 물었거나 기간과 상관없는 질문이면 0으로 둔다.
         """
-        return run("news", query, [date])
+        if date or recent_days <= 0:
+            return run("news", query, [date])
+        # 오늘부터 하루씩 거슬러 올라가며 그 날짜의 기사를 찾습니다. 그래서 가장 최근 날짜의 기사가 맨 앞에 옵니다.
+        hits: list[dict] = []
+        today = today_fn()
+        for back in range(min(int(recent_days), NEWS_MAX_DAYS)):
+            day = (today - timedelta(days=back)).isoformat()
+            found = [hit for hit in search_fn("news", query, [day]) if hit.get("matched", True)]
+            hits += found[:NEWS_PER_DAY]
+            if len(hits) >= NEWS_TOTAL:
+                break
+        if not hits:
+            # 그 기간에 기사가 없으면 날짜 조건 없이 찾고, 최근 순으로 늘어놓습니다.
+            return run("news", query, [])
+        return finish("news", hits[:NEWS_TOTAL], [])
 
     @tool
     def estimate_start_cost(lesson_format: str = "1:1", lessons_per_week: int = 1, months: int = 1) -> str:

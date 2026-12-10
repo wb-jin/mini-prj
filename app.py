@@ -24,16 +24,28 @@ import json
 import logging
 import queue
 import threading
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger("tennis.app")
+
+# 서버 보호용 제한. 질문 하나가 모델 호출 여러 번으로 이어지므로, 지나치게 긴 질문과 지나치게 잦은 요청을 미리 막습니다.
+MAX_QUESTION_CHARS = 1000      # 질문 글자 수
+MAX_BODY_BYTES = 20_000        # 요청 본문 크기
+RATE_LIMIT_PER_MINUTE = 30     # 한 곳(IP)에서 1분 동안 보낼 수 있는 질문 수
+MAX_TRACKED_CLIENTS = 5000     # 횟수를 적어 두는 곳의 수. 넘으면 지난 기록을 지움
+# 채팅 화면이 불러올 수 있는 것을 이 서버의 것으로 묶습니다. 답에 섞여 들어온 글이 바깥의 스크립트를 불러오거나 내용을 바깥으로 보내지 못합니다.
+CHAT_PAGE_POLICY = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                    "img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; "
+                    "form-action 'self'; frame-ancestors 'self'")
 
 # 채팅 화면. 파일 하나로 된 화면이고 POST /query 를 그대로 부릅니다.
 CHAT_PAGE = Path(__file__).resolve().parent / "web" / "chat.html"
@@ -48,7 +60,7 @@ AnswerFn = Callable[[str, "str | None"], dict]
 class QueryRequest(BaseModel):
     """POST /query 로 들어오는 요청."""
 
-    question: str = Field(..., description="사용자 질의")
+    question: str = Field(..., max_length=MAX_QUESTION_CHARS, description="사용자 질의 (1,000자까지)")
 
     @field_validator("question")
     @classmethod
@@ -132,11 +144,12 @@ def _make_answer_fn() -> AnswerFn:
 # ---------- 앱 조립 ----------
 
 
-def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
+def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_PER_MINUTE) -> FastAPI:
     """서버 앱을 만들어 돌려줍니다.
 
     Args:
         answer_fn: 질문에 답하는 함수. 시험할 때 가짜 함수를 넣을 수 있습니다.
+        rate_limit: 한 곳에서 1분 동안 받을 질문 수. 시험할 때 작게 넣습니다.
                    주지 않으면 서버가 뜰 때 실제 에이전트를 만듭니다.
     """
     state: dict[str, AnswerFn | None] = {"answer_fn": answer_fn}
@@ -157,11 +170,47 @@ def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
 
     app = FastAPI(title="테니스 정보 도우미", lifespan=lifespan)
 
+    # 요청한 곳(IP)마다 최근 1분 동안 질문을 보낸 시각을 적어 둡니다.
+    recent: dict[str, deque] = defaultdict(deque)
+    recent_lock = threading.Lock()
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        """질문 창구에 들어오는 요청을 모델을 부르기 전에 걸러 냅니다."""
+        if request.method == "POST" and request.url.path.startswith("/query"):
+            size = request.headers.get("content-length", "")
+            if not size.isdigit():
+                # 크기를 밝히지 않고 조금씩 흘려보내는 요청은 받지 않습니다. 크기 제한을 피해 갈 수 있기 때문입니다.
+                return JSONResponse({"detail": "요청 크기(Content-Length)를 알 수 없습니다."}, status_code=411)
+            if int(size) > MAX_BODY_BYTES:
+                return JSONResponse({"detail": "요청이 너무 큽니다. 질문은 1,000자까지 보낼 수 있습니다."}, status_code=413)
+            client = request.client.host if request.client else "unknown"
+            now = time.monotonic()
+            with recent_lock:
+                if len(recent) > MAX_TRACKED_CLIENTS:
+                    # 적어 둔 곳이 너무 많아지면 1분이 지난 기록을 지웁니다. 기록이 끝없이 쌓이지 않게 합니다.
+                    for key in [k for k, v in recent.items() if not v or now - v[-1] > 60]:
+                        del recent[key]
+                stamps = recent[client]
+                while stamps and now - stamps[0] > 60:
+                    stamps.popleft()
+                if len(stamps) >= rate_limit:
+                    return JSONResponse({"detail": "질문이 너무 잦습니다. 잠시 뒤 다시 보내 주세요."}, status_code=429,
+                                        headers={"Retry-After": "60"})
+                stamps.append(now)
+        response = await call_next(request)
+        # 브라우저가 응답을 다른 종류의 파일로 짐작해 실행하지 않게 하고, 다른 사이트가 이 화면을 틀 안에 넣지 못하게 합니다.
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def chat_page() -> HTMLResponse:
         """브라우저로 열면 나오는 채팅 화면입니다."""
         # 화면 파일을 고친 뒤 브라우저가 예전 화면을 계속 보여 주지 않도록, 저장해 두지 말라고 알립니다.
-        return HTMLResponse(CHAT_PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+        return HTMLResponse(CHAT_PAGE.read_text(encoding="utf-8"),
+                            headers={"Cache-Control": "no-store", "Content-Security-Policy": CHAT_PAGE_POLICY})
 
     @app.get("/health")
     def health() -> dict:
@@ -258,7 +307,8 @@ def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
         for folder in sorted((d for d in news_dir.glob("*") if d.is_dir()), reverse=True):
             for path in sorted(folder.glob("tennis_news*.md")):
                 _, parsed = collect.parse_news_file(path)
-                items += [i for i in parsed if i.get("published") and i.get("url")]
+                # 링크는 웹 주소(http, https)인 것만 내보냅니다. 수집한 글은 바깥에서 온 것이라 다른 모양의 주소는 믿지 않습니다.
+                items += [i for i in parsed if i.get("published") and str(i.get("url", "")).startswith(("https://", "http://"))]
             if items:
                 break  # 가장 최근 날짜 폴더의 기사만 씁니다.
         items.sort(key=lambda i: i["published"], reverse=True)
