@@ -1,0 +1,52 @@
+place,area,operator_type,indoor_outdoor,surface,when,resident_type,unit_minutes,price,basis,url
+서울어린이대공원 테니스장,광진구,공공,실내,인조잔디,평일 주간,전체,120,25000,2026-12-09 열람,https://sisul.or.kr/open_content/childrenpark/guidance/facility/rent_tennis.jsp
+서울어린이대공원 테니스장,광진구,공공,실내,인조잔디,주말·공휴일 및 야간,전체,120,32500,2026-12-09 열람,https://sisul.or.kr/open_content/childrenpark/guidance/facility/rent_tennis.jsp
+서울어린이대공원 테니스장,광진구,공공,실외,인조잔디,평일 주간,전체,120,8000,2026-12-09 열람,https://sisul.or.kr/open_content/childrenpark/guidance/facility/rent_tennis.jsp
+서울어린이대공원 테니스장,광진구,공공,실외,인조잔디,주말·공휴일 및 야간,전체,120,10400,2026-12-09 열람,https://sisul.or.kr/open_content/childrenpark/guidance/facility/rent_tennis.jsp
+올림픽공원 실내테니스장,송파구,공공,실내,하드,평일,전체,60,30000,2026-12-09 열람,https://www.ksponco.or.kr/sports/menu.es?mid=a70203000000
+올림픽공원 실내테니스장,송파구,공공,실내,하드,주말·공휴일,전체,60,35000,2026-12-09 열람,https://www.ksponco.or.kr/sports/menu.es?mid=a70203000000
+장충테니스장,중구,공공,실외,하드,평일 주간,전체,120,8000,2026-12-09 열람 (서울시 우리동네 체육시설 안내),https://sports.seoul.go.kr/main/facilities/facilities_view.do?ft_idx=1156
+장충테니스장,중구,공공,실외,하드,평일 야간,전체,120,10400,2026-12-09 열람 (서울시 우리동네 체육시설 안내),https://sports.seoul.go.kr/main/facilities/facilities_view.do?ft_idx=1156
+장충테니스장,중구,공공,실외,하드,주말·공휴일,전체,120,10400,2026-12-09 열람 (서울시 우리동네 체육시설 안내),https://sports.seoul.go.kr/main/facilities/facilities_view.do?ft_idx=1156
+응봉공원(대현산배수지) 테니스장,성동구,공공,실외,인조잔디,평일,전체,60,4000,2026년 12월 접수 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261124142815528984&currentPage=1
+응봉공원(대현산배수지) 테니스장,성동구,공공,실외,인조잔디,주말·공휴일,전체,60,5200,2026년 12월 접수 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261124142815528984&currentPage=1
+응봉공원(대현산배수지) 테니스장,성동구,공공,실외,인조잔디,평일 추가 시간(2시간 초과분),전체,60,2000,2026년 12월 접수 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261124142815528984&currentPage=1
+응봉공원(대현산배수지) 테니스장,성동구,공공,실외,인조잔디,주말·공휴일 추가 시간(2시간 초과분),전체,60,2600,2026년 12월 접수 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261124142815528984&currentPage=1
+신도림테니스장,구로구,공공,실외,하드,평일 주간,전체,120,10000,2026년 6월 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S260508092654936436
+신도림테니스장,구로구,공공,실외,하드,주말·공휴일 및 야간,전체,120,13000,2026년 6월 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S260508092654936436
+성내천테니스장,송파구,공공,실외,인조잔디,평일 주간,관내,120,24000,2025년 4월 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S250310073513500584
+성내천테니스장,송파구,공공,실외,인조잔디,주말 및 야간,관내,120,31200,2025년 4월 공고 · 30% 할증 계산값,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S250310073513500584
+송파테니스장,송파구,공공,실외,인조잔디,평일 주간,전체,120,16000,2026-12-09 열람,https://www.songpa.go.kr/culture/contents.do?key=5405
+송파테니스장,송파구,공공,실외,인조잔디,주말 및 야간,전체,120,20800,2026-12-09 열람 · 30% 할증 계산값,https://www.songpa.go.kr/culture/contents.do?key=5405
+서울에너지공사 목동 테니스장,양천구,공공,실외,,주말·공휴일,관내,60,0,2026년 12월 접수 공고,https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S230428115408736358
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",평일 새벽,관내,60,10000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",평일 주간,관내,60,5400,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",평일 야간,관내,60,10000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",주말·공휴일 새벽,관내,60,15000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",주말·공휴일 주간,관내,60,10000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",주말·공휴일 야간,관내,60,15000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",평일 새벽,관외,60,30000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",평일 주간,관외,60,16200,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",평일 야간,관외,60,30000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",주말·공휴일 새벽,관외,60,45000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",주말·공휴일 주간,관외,60,30000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리왕숙체육공원 테니스장,구리시,공공,실외,"인조잔디, 하드",주말·공휴일 야간,관외,60,45000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/sports-park.php
+구리시립테니스장,구리시,공공,실외,인조잔디,평일 새벽,관내,60,10000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,평일 주간,관내,60,5400,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,평일 야간,관내,60,10000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,주말·공휴일 새벽,관내,60,15000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,주말·공휴일 주간,관내,60,10000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,주말·공휴일 야간,관내,60,15000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,평일 새벽,관외,60,30000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,평일 주간,관외,60,16200,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,평일 야간,관외,60,30000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,주말·공휴일 새벽,관외,60,45000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,주말·공휴일 주간,관외,60,30000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+구리시립테니스장,구리시,공공,실외,인조잔디,주말·공휴일 야간,관외,60,45000,2026년 12월 (구리시체육회 예약 사이트 조회 시점). 예약 일정·휴관일은 2025년 5월 개정 관리·운영지침,https://www.gcsc.kr/useinfo/tennis.php
+하남종합운동장 제1·제2 테니스장,하남시,공공,실외,"클레이, 인조잔디",평일,관내,120,16500,2026-12-09 열람 (하남도시공사 대관안내),https://www.huic.co.kr/www/contents.do?key=126
+하남종합운동장 제1·제2 테니스장,하남시,공공,실외,"클레이, 인조잔디",토요일·공휴일,관내,120,27500,2026-12-09 열람 (하남도시공사 대관안내),https://www.huic.co.kr/www/contents.do?key=126
+하남종합운동장 제1·제2 테니스장,하남시,공공,실외,"클레이, 인조잔디",평일,관외,120,24750,2026-12-09 열람 (하남도시공사 대관안내),https://www.huic.co.kr/www/contents.do?key=126
+하남종합운동장 제1·제2 테니스장,하남시,공공,실외,"클레이, 인조잔디",토요일·공휴일,관외,120,41250,2026-12-09 열람 (하남도시공사 대관안내),https://www.huic.co.kr/www/contents.do?key=126
+테니스모아 다산점,남양주시,사설,실내,,심야(24시~06시),전체,60,25000,2026-12-09 열람 (당근 업체 프로필),https://www.daangn.com/kr/business-post/%ED%85%8C%EB%8B%88%EC%8A%A4%EB%AA%A8%EC%95%84-%EB%8B%A4%EC%82%B0%EC%A0%90-%EB%A0%88%EC%8A%A8%EC%8B%9C%EC%9E%91-h8zdto3i14qe/
+테니스모아 다산점,남양주시,사설,실내,,평일(06시~24시),전체,60,35000,2026-12-09 열람 (당근 업체 프로필),https://www.daangn.com/kr/business-post/%ED%85%8C%EB%8B%88%EC%8A%A4%EB%AA%A8%EC%95%84-%EB%8B%A4%EC%82%B0%EC%A0%90-%EB%A0%88%EC%8A%A8%EC%8B%9C%EC%9E%91-h8zdto3i14qe/
+테니스모아 다산점,남양주시,사설,실내,,주말(06시~24시),전체,60,40000,2026-12-09 열람 (당근 업체 프로필),https://www.daangn.com/kr/business-post/%ED%85%8C%EB%8B%88%EC%8A%A4%EB%AA%A8%EC%95%84-%EB%8B%A4%EC%82%B0%EC%A0%90-%EB%A0%88%EC%8A%A8%EC%8B%9C%EC%9E%91-h8zdto3i14qe/
