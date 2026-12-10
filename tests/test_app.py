@@ -23,7 +23,7 @@ def fake_answer(question: str, session_id: str | None = None) -> dict:
     seen_sessions.append(session_id)
     return {
         "answer": f"가짜 답: {question}",
-        "contexts": [{"doc_id": "pro_players.md#정현", "text": "정현 소개", "source": "모아 둔 글"}],
+        "contexts": [{"doc_id": "pro_players.md#정현", "text": "정현 소개", "source": "테니스 정보 도우미 DB"}],
         "trace": [{"step": "search_pro_players", "input": {"query": "정현", "group": ""}, "output": "글 조각"}],
     }
 
@@ -78,6 +78,61 @@ class AppTest(unittest.TestCase):
     def test_too_long_session_id_is_rejected(self):
         response = self.client.post("/query", json={"question": "가", "session_id": "가" * 101})
         self.assertEqual(response.status_code, 422)
+
+    def test_chat_page_is_served(self):
+        # 브라우저로 서버 주소를 열면 채팅 화면이 나옵니다. 화면은 POST /query 를 부릅니다.
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("text/html", response.headers["content-type"])
+        self.assertIn("테니스 정보 도우미", response.text)
+        # 화면은 진행 단계를 먼저 받으려고 /query/stream 을 부릅니다(답의 모양은 /query 와 같음).
+        self.assertIn('fetch("/query/stream"', response.text)
+        self.assertIn("session_id", response.text)
+
+    def test_stream_sends_progress_lines_then_the_result(self):
+        import json
+
+        def answer_with_progress(question, session_id=None, on_progress=None):
+            on_progress("search")
+            return fake_answer(question, session_id)
+
+        client = TestClient(create_app(answer_with_progress))
+        response = client.post("/query/stream", json={"question": "정현 선수 알려줘", "session_id": "대화-1"})
+        self.assertEqual(response.status_code, 200)
+        events = [json.loads(line) for line in response.text.splitlines() if line.strip()]
+        self.assertEqual(events[0], {"type": "progress", "stage": "search"})
+        self.assertEqual(events[-1]["type"], "result")
+        self.assertEqual(sorted(events[-1]), ["answer", "contexts", "trace", "type"])
+        self.assertEqual(events[-1]["answer"], "가짜 답: 정현 선수 알려줘")
+
+    def test_stream_works_with_an_answer_function_without_progress(self):
+        import json
+
+        response = self.client.post("/query/stream", json={"question": "정현 선수 알려줘"})
+        events = [json.loads(line) for line in response.text.splitlines() if line.strip()]
+        self.assertEqual([e["type"] for e in events], ["result"])
+
+    def test_stream_reports_errors_without_details(self):
+        import json
+
+        client = TestClient(create_app(broken_answer))
+        logging.disable(logging.CRITICAL)
+        try:
+            response = client.post("/query/stream", json={"question": "아무거나"})
+        finally:
+            logging.disable(logging.NOTSET)
+        events = [json.loads(line) for line in response.text.splitlines() if line.strip()]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertNotIn("일부러 낸 오류", response.text)
+
+    def test_latest_news_and_shop_map_are_served(self):
+        news = self.client.get("/news/latest").json()
+        self.assertIn("items", news)
+        for item in news["items"]:
+            self.assertEqual(sorted(item), ["published", "source", "title", "url"])
+        page = self.client.get("/map")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("text/html", page.headers["content-type"])
 
     def test_health(self):
         response = self.client.get("/health")

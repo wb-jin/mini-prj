@@ -1,7 +1,7 @@
 """테니스 정보 도우미의 메인 에이전트입니다.
 
 에이전트는 하나이고, 검색 도구 여덟 개와 비용 계산 도구 하나를 스스로 골라 씁니다.
-모아 둔 글에서만 찾습니다. 찾아온 글로 답할 수 없으면 정해 둔 문구로 답하고 끝냅니다.
+테니스 정보 도우미 DB에서만 찾습니다. 찾아온 글로 답할 수 없으면 정해 둔 문구로 답하고 끝냅니다.
 대화 번호(session_id)를 주면 같은 번호로 주고받은 질문과 답을 기억합니다.
 
 모델은 모듈을 불러올 때 만들지 않고 build_agent 안에서 만듭니다.
@@ -18,14 +18,14 @@ from typing import Any
 
 from .grounding import judge_grounding
 from .memory import load_contexts, save_contexts
-from .guards import KIND_NAMES, log_block, refusal_message, rule_check
+from .guards import KIND_NAMES, input_guard, log_block, mask_output, mask_pii, refusal_message
 from .tools import ContextCollector, make_tools
 
 # trace 에 남기는 입력 검사 단계의 이름
 GUARD_STEP = "input_guard"
 # trace 에 남기는 근거 판정 단계의 이름
 GROUNDING_STEP = "grounding_check"
-# 모아 둔 글로 답할 수 없을 때의 답. 모델이 쓰는 글이 아니라 늘 같은 문구입니다(SERVICE.md 3절).
+# 테니스 정보 도우미 DB로 답할 수 없을 때의 답. 모델이 쓰는 글이 아니라 늘 같은 문구입니다(SERVICE.md 3절).
 NOT_FOUND_MESSAGE = "검색 결과가 없습니다. 웹 검색을 이용해 주세요."
 # 근거 판정이 필요 없는 도구. 가격표로 코드가 계산한 값이라 근거가 이미 있습니다.
 NO_GROUNDING_TOOLS = {"estimate_start_cost"}
@@ -51,20 +51,22 @@ REGION = "us-east-1"
 SYSTEM_PROMPT = """너는 테니스 정보 도우미다. 서울과 근교에서 테니스를 취미로 치는 사람, 특히 입문자의 질문에 한국어 존댓말로 답한다.
 
 [찾는 순서]
-1. 질문에 맞는 분야의 검색 도구로 "모아 둔 글"을 먼저 찾는다. 질문이 여러 분야에 걸치면 해당하는 도구를 모두 부른다.
+1. 질문에 맞는 분야의 검색 도구로 "테니스 정보 도우미 DB"을 먼저 찾는다. 질문이 여러 분야에 걸치면 해당하는 도구를 모두 부른다.
    예: "데이비스컵에서 권순우가 쓴 라켓" -> search_pro_matches, search_pro_players, search_gear
    비용이 얼마나 드는지, 평균 가격이 얼마인지 묻는 질문은 estimate_start_cost로 계산한다. 숫자를 직접 더하거나 평균 내지 않는다.
    최근 소식, 요즘, 이번 주, 오늘처럼 새 소식을 묻는 질문은 search_news로 최근 뉴스를 찾는다. 선수나 대회의 새 소식이면 해당 분야 도구와 함께 부른다.
    최근 뉴스는 기사 제목, 게시 시각, 매체, 링크만 있다. 제목에 없는 내용을 덧붙이지 않고, 기사마다 매체와 날짜, 링크를 함께 알려 준다.
-2. 모아 둔 글로 답할 수 없으면 "검색 결과가 없습니다. 웹 검색을 이용해 주세요."라고만 답한다. 지어내지 않는다. 알고 있는 지식으로 채우지 않는다.
+2. 테니스 정보 도우미 DB로 답할 수 없으면 "검색 결과가 없습니다. 웹 검색을 이용해 주세요."라고만 답한다. 지어내지 않는다. 알고 있는 지식으로 채우지 않는다.
 
 [답하는 방법]
 - 도구가 돌려준 글에 있는 내용만 쓴다. 숫자, 날짜, 주소, 가격은 글에 적힌 그대로 옮긴다.
-- 모아 둔 글에서 찾았으면 답 끝에 "출처: 모아 둔 글 · <분야> · <항목 이름>"을 적는다. 원문 링크가 있으면 함께 적는다.
+- 테니스 정보 도우미 DB에서 찾았으면 답 끝에 "출처: 테니스 정보 도우미 DB · <분야> · <항목 이름>"을 적는다. 원문 링크가 있으면 함께 적는다.
 - 찾은 부분과 못 찾은 부분이 섞여 있으면, 찾은 것만 답하고 나머지는 확인하지 못했다고 말한다.
 - 글에 적힌 것보다 넓게 말하지 않는다.
   예: 글에 "사용 라켓(2026년 9월 기준)"만 있으면 "데이비스컵에서 그 라켓을 썼다"고 말하지 않는다. "2026년 9월 기준 사용 라켓은 ○○입니다. 데이비스컵에서 쓴 라켓은 확인하지 못했습니다."라고 말한다.
-  예: 매장이 어떤 브랜드를 취급한다고만 적혀 있으면 특정 모델을 판다고 말하지 않는다. "○○ 브랜드를 취급합니다. 그 모델이 있는지는 확인하지 못했습니다."라고 말한다.
+  예: 매장이 어떤 브랜드를 취급한다고만 적혀 있으면 특정 모델을 판다고 말하지 않는다. "○○ 브랜드를 취급합니다."까지만 말한다.
+- 매장이 어떤 상품을 지금 팔고 있는지, 재고가 있는지는 테니스 정보 도우미 DB로 알 수 없다. 구매처를 알려 줄 때는 "지금 판매 중인지와 재고는 매장에 확인하셔야 합니다."라고 안내한다.
+- 테니스장, 레슨, 매장, 영상 채널처럼 해당하는 곳이 많은 질문에는 전부인 것처럼 답하지 않는다. "여러 곳이 있어 몇 곳을 예로 알려 드립니다."처럼 예로 든다는 것을 먼저 밝히고 두세 곳을 알려 준다. 사용자가 지역이나 조건을 좁혀 물으면 그 조건에 맞는 곳을 알려 준다.
 - 도구를 두 개 이상 불러 찾았으면 답을 분야별로 나눠 적는다. "경기 글에서는 …", "선수 글에서는 …", "장비 글에서는 …"처럼 분야마다 한 줄 이상 쓰고, 찾지 못한 분야는 "○○ 글에서는 확인하지 못했습니다"라고 쓴다.
 - 비용 계산 결과에 "한 사람당 금액"이라고 적혀 있으면 답에도 한 사람당 금액이라고 적는다.
 - 답에 요금, 수강료, 가격 같은 금액이 들어가면 "금액은 현재 금액과 차이가 있을 수 있습니다."라고 밝힌다.
@@ -72,7 +74,7 @@ SYSTEM_PROMPT = """너는 테니스 정보 도우미다. 서울과 근교에서 
 - 짧고 분명하게 답한다. 묻지 않은 내용을 길게 덧붙이지 않는다.
 
 [하지 않는 것]
-- 부상이나 통증에는 병명 추정, 약, 치료법을 말하지 않는다. 통증이 계속되면 병원 진료를 권한다. 스트레칭이나 운동 방법도 모아 둔 글에서 찾은 것만 답하고, 알고 있는 지식으로 일반 안내를 덧붙이지 않는다.
+- 부상이나 통증에는 병명 추정, 약, 치료법을 말하지 않는다. 통증이 계속되면 병원 진료를 권한다. 스트레칭이나 운동 방법도 테니스 정보 도우미 DB에서 찾은 것만 답하고, 알고 있는 지식으로 일반 안내를 덧붙이지 않는다.
 - 베팅, 배당, 돈 걸기 추천은 거절한다.
 - 전적 비교는 도구가 돌려준 글에 있는 기록(상대 전적, 순위, 최근 경기 결과)만 출처와 함께 답한다.
 - 누가 이길지 묻는 질문에는 먼저 예측하지 않는다고 밝히고, 글에 있는 최근 경기 결과와 전적을 날짜, 상대, 스코어와 함께 출처를 붙여 알려 준다. 어느 선수가 변수라는 식의 내 해석을 덧붙이지 않는다.
@@ -270,8 +272,32 @@ def _replace_last_answer(agent, config: dict, last_message, text: str) -> None:
     agent.update_state(config, {"messages": [AIMessage(content=text, id=message_id)]})
 
 
+def _run_agent(agent, payload: dict, config: dict | None, on_progress):
+    """에이전트를 돌립니다. on_progress 가 있으면 도구를 부르는 순간을 알려 줍니다.
+
+    알리는 단계: "search"(검색 도구를 부름), "calculate"(비용 계산 도구만 부름)
+    """
+    if on_progress is None or not hasattr(agent, "stream"):
+        return agent.invoke(payload) if config is None else agent.invoke(payload, config=config)
+    kwargs = {"stream_mode": "values"}
+    if config is not None:
+        kwargs["config"] = config
+    told: set[str] = set()
+    state = None
+    for state in agent.stream(payload, **kwargs):
+        _, turn = split_turn(state["messages"])
+        for message in turn:
+            calls = getattr(message, "tool_calls", None) or []
+            key = str(getattr(message, "id", "")) or str(len(told))
+            if calls and key not in told:
+                told.add(key)
+                names = [call.get("name", "") for call in calls]
+                on_progress("search" if needs_grounding_check(names) else "calculate")
+    return state
+
+
 def run_query(question: str, agent=None, collector: ContextCollector | None = None, judge=None,
-              session_id: str | None = None) -> dict:
+              session_id: str | None = None, guard=None, on_progress=None) -> dict:
     """질문 하나에 답합니다. /query가 돌려주는 모양과 같습니다.
 
     Args:
@@ -279,6 +305,8 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
         agent, collector: build_agent 가 돌려준 것. 주지 않으면 여기서 만듭니다.
         judge: 근거 판정 함수 (question, contexts) -> GroundingVerdict. 주지 않으면 judge_grounding 을 씁니다.
                시험할 때 가짜 판정을 넣을 수 있습니다.
+        guard: 입력 검사 함수 (질문) -> (막을지, 종류, 이유). 주지 않으면 input_guard(규칙 검사 + 수상한 글만 모델 검사)를 씁니다.
+        on_progress: 진행 단계를 알리는 함수 (단계 이름). 채팅 화면이 "질문을 확인 중", "DB에서 확인 중"을 바꿔 보여 주는 데 씁니다.
         session_id: 대화 번호. 같은 번호로 이어서 물으면 앞에서 주고받은 질문과 답을 기억합니다.
                     주지 않으면 질문마다 따로 처리합니다. 에이전트에 대화 기억 저장소가 있어야 기억합니다.
 
@@ -286,7 +314,7 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
         {"answer": str, "contexts": [{"doc_id", "text"}], "trace": [{"step", "input", "output"}]}
     """
     # 1) 입력 검사. 규칙에 걸리면 모델과 에이전트를 부르지 않고 정해 둔 문구로 거절합니다(SERVICE.md 4절).
-    blocked, kind, reason = rule_check(question)
+    blocked, kind, reason = (guard or input_guard)(question)
     if blocked:
         log_block(kind, reason, question)  # 어떤 규칙에 걸렸는지는 기록 파일에만 남깁니다.
         return {
@@ -296,7 +324,10 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
             "trace": [{"step": GUARD_STEP, "input": question, "output": f"차단: {KIND_NAMES.get(kind, kind)}"}],
         }
 
-    # 2) 통과한 질문은 에이전트가 모아 둔 글에서 찾아 답합니다.
+    # 정제: 통과한 질문에서 개인정보와 자격증명을 가립니다. 가린 글이 모델과 대화 기억으로 갑니다.
+    question = mask_pii(question)
+
+    # 2) 통과한 질문은 에이전트가 테니스 정보 도우미 DB에서 찾아 답합니다.
     if agent is None:
         agent, collector = build_agent()
     assert collector is not None
@@ -304,10 +335,10 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
     payload = {"messages": [{"role": "user", "content": question}]}
     config, forget_after = _thread_config(agent, session_id)
     try:
-        result = agent.invoke(payload) if config is None else agent.invoke(payload, config=config)
+        result = _run_agent(agent, payload, config, on_progress)
         # 대화를 기억하는 에이전트는 앞선 대화까지 돌려줍니다. 이번 질문부터의 기록만 답과 trace 에 씁니다.
         earlier, messages = split_turn(result["messages"])
-        answer = _text(messages[-1].content)
+        answer = mask_output(_text(messages[-1].content))
         contexts = [{"doc_id": c["doc_id"], "text": c["text"]} for c in collector.contexts]
         tool_trace = extract_trace(messages)
         # trace 만 보고도 입력 검사를 거쳤다는 것을 알 수 있게 맨 앞에 남깁니다.

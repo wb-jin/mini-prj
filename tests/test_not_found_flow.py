@@ -1,4 +1,4 @@
-"""모아 둔 글에 답이 없을 때의 흐름 시험.
+"""테니스 정보 도우미 DB에 답이 없을 때의 흐름 시험.
 
 SERVICE.md 3절 "답변 형식": 찾아온 글로 답할 수 있는지를 따로 판정한다(근거 판정).
 답할 수 없으면 "검색 결과가 없습니다. 웹 검색을 이용해 주세요."라고만 답한다.
@@ -35,7 +35,7 @@ class FakeAgent:
             messages.append(SimpleNamespace(type="ai", content="", tool_calls=[{"id": call_id, "name": name, "args": {"query": "검색어"}}]))
             messages.append(SimpleNamespace(type="tool", content="도구 결과", tool_call_id=call_id, tool_calls=None))
             if self.found:
-                self.collector.add(f"{name}#글", f"{name} 가 찾아온 글", "모아 둔 글")
+                self.collector.add(f"{name}#글", f"{name} 가 찾아온 글", "테니스 정보 도우미 DB")
         messages.append(SimpleNamespace(type="ai", content=self.answer, tool_calls=None))
         return {"messages": messages}
 

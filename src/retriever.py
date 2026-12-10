@@ -68,8 +68,13 @@ def build_index(source_dir: str | Path | None = None, embeddings=None, reset: bo
     from langchain_core.documents import Document
 
     items = load_items(source_dir or data_dir())
+    clear_in_place = False
     if reset and PERSIST_DIR.exists():
-        shutil.rmtree(PERSIST_DIR)  # 예전 색인이 남아 있으면 지운 글이 계속 검색됩니다.
+        try:
+            shutil.rmtree(PERSIST_DIR)  # 예전 색인이 남아 있으면 지운 글이 계속 검색됩니다.
+        except PermissionError:
+            # 서버가 떠 있으면 윈도우에서는 색인 파일을 지울 수 없습니다. 폴더는 두고 안의 글만 모두 비운 뒤 다시 채웁니다.
+            clear_in_place = True
 
     docs = [_to_document(item) for item in items]
     store = Chroma(
@@ -77,6 +82,10 @@ def build_index(source_dir: str | Path | None = None, embeddings=None, reset: bo
         collection_name=COLLECTION_NAME,
         embedding_function=embeddings or _default_embeddings(),
     )
+    if clear_in_place:
+        old_ids = store.get()["ids"]
+        if old_ids:
+            store.delete(ids=old_ids)
     if docs:
         store.add_documents(docs, ids=[item.doc_id for item in items])
     return store, len(docs)

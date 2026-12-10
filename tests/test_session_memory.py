@@ -79,7 +79,7 @@ class RememberingAgent:
             # 앞서 찾아 둔 글로 답해서 도구를 부르지 않는 경우
             turn = [human(question), ai(f"답: {question}", message_id=f"msg-{len(history)}")]
         else:
-            self.collector.add(f"{self.tool}#글", "찾아온 글", "모아 둔 글")
+            self.collector.add(f"{self.tool}#글", "찾아온 글", "테니스 정보 도우미 DB")
             turn = [human(question), ai("", tool=self.tool), tool_result("도구 결과"),
                     ai(f"답: {question}", message_id=f"msg-{len(history)}")]
         messages = history + turn

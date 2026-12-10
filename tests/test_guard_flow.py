@@ -35,7 +35,7 @@ class FakeAgent:
 
     def invoke(self, payload):
         self.questions.append(payload["messages"][0]["content"])
-        self.collector.add("lessons.md#가 아카데미", "가 아카데미 본문", "모아 둔 글")
+        self.collector.add("lessons.md#가 아카데미", "가 아카데미 본문", "테니스 정보 도우미 DB")
         return {
             "messages": [
                 SimpleNamespace(type="human", content=self.questions[-1], tool_calls=None),

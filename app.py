@@ -2,6 +2,7 @@
 
 과제 가이드가 정한 창구를 그대로 따릅니다.
 
+    GET  /        채팅 화면 (web/chat.html)
     POST /query
     Body:     {"question": "사용자 질의"}
               이어서 물으려면 {"question": "...", "session_id": "대화 번호"} (session_id 는 없어도 됨)
@@ -18,16 +19,24 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
+import queue
 import threading
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger("tennis.app")
+
+# 채팅 화면. 파일 하나로 된 화면이고 POST /query 를 그대로 부릅니다.
+CHAT_PAGE = Path(__file__).resolve().parent / "web" / "chat.html"
 
 # (질문, 대화 번호)를 받아 {"answer", "contexts", "trace"} 를 돌려주는 함수의 모양. 대화 번호는 없으면 None.
 AnswerFn = Callable[[str, "str | None"], dict]
@@ -115,7 +124,9 @@ def _make_answer_fn() -> AnswerFn:
 
     # 대화 기억 저장소를 달아 에이전트를 만듭니다. 대화 번호가 온 질문만 기억에 남습니다.
     agent, collector = build_agent(checkpointer=open_checkpointer())
-    return lambda question, session_id=None: run_query(question, agent, collector, session_id=session_id)
+    return lambda question, session_id=None, on_progress=None: run_query(
+        question, agent, collector, session_id=session_id, on_progress=on_progress
+    )
 
 
 # ---------- 앱 조립 ----------
@@ -146,6 +157,12 @@ def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
 
     app = FastAPI(title="테니스 정보 도우미", lifespan=lifespan)
 
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def chat_page() -> HTMLResponse:
+        """브라우저로 열면 나오는 채팅 화면입니다."""
+        # 화면 파일을 고친 뒤 브라우저가 예전 화면을 계속 보여 주지 않도록, 저장해 두지 말라고 알립니다.
+        return HTMLResponse(CHAT_PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
     @app.get("/health")
     def health() -> dict:
         """서버가 떴는지 확인하는 용도입니다."""
@@ -169,6 +186,87 @@ def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
                 TraceStep(step=t.get("step", ""), input=_to_text(t.get("input", "")), output=_to_text(t.get("output", "")))
                 for t in result.get("trace", [])
             ],
+        )
+
+    def to_response(result: dict) -> QueryResponse:
+        return QueryResponse(
+            answer=result.get("answer", ""),
+            contexts=[ContextItem(doc_id=c["doc_id"], text=c["text"]) for c in result.get("contexts", [])],
+            trace=[
+                TraceStep(step=t.get("step", ""), input=_to_text(t.get("input", "")), output=_to_text(t.get("output", "")))
+                for t in result.get("trace", [])
+            ],
+        )
+
+    @app.post("/query/stream", include_in_schema=False)
+    def query_stream(request: QueryRequest) -> StreamingResponse:
+        """채팅 화면용. POST /query 와 같은 답을 주되, 그 전에 진행 단계를 한 줄씩 먼저 보냅니다.
+
+        한 줄이 JSON 하나입니다.
+            {"type": "progress", "stage": "search"}      검색 도구를 불러 DB 에서 찾는 중
+            {"type": "progress", "stage": "calculate"}   가격표로 계산하는 중
+            {"type": "result", "answer": ..., "contexts": [...], "trace": [...]}
+            {"type": "error", "detail": "..."}
+        """
+        events: queue.Queue = queue.Queue()
+
+        def work() -> None:
+            try:
+                answer_fn = get_answer_fn()
+                with lock:
+                    # 진행 단계를 받을 수 있는 답변 함수에만 알림 함수를 넘깁니다(시험용 가짜 함수는 받지 않을 수 있음).
+                    if "on_progress" in inspect.signature(answer_fn).parameters:
+                        result = answer_fn(
+                            request.question, request.session_id,
+                            on_progress=lambda stage: events.put({"type": "progress", "stage": stage}),
+                        )
+                    else:
+                        result = answer_fn(request.question, request.session_id)
+                events.put({"type": "result", **to_response(result).model_dump()})
+            except Exception:
+                logger.exception("답을 만드는 중 오류: %s", request.question)
+                events.put({"type": "error", "detail": "답을 만드는 중 오류가 났습니다. 잠시 뒤 다시 시도해 주세요."})
+            events.put(None)
+
+        def lines():
+            threading.Thread(target=work, daemon=True).start()
+            while True:
+                event = events.get()
+                if event is None:
+                    break
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+
+        return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+    @app.get("/map", response_class=HTMLResponse, include_in_schema=False)
+    def shop_map() -> HTMLResponse:
+        """오프라인 테니스 물품 판매점 지도. 자료 폴더의 지도 파일을 그대로 보여 줍니다."""
+        from src import retriever
+
+        path = retriever.data_dir() / "gear_offline_map.html"
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="지도 파일이 없습니다.")
+        return HTMLResponse(path.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
+    @app.get("/news/latest", include_in_schema=False)
+    def latest_news(limit: int = 1) -> JSONResponse:
+        """가장 최근에 수집한 테니스 기사. 채팅 화면의 첫 화면에 보여 줍니다. 모델을 부르지 않고 뉴스 파일만 읽습니다."""
+        from src import collect, retriever
+
+        news_dir = retriever.data_dir().parent / "news"
+        items: list[dict] = []
+        for folder in sorted((d for d in news_dir.glob("*") if d.is_dir()), reverse=True):
+            for path in sorted(folder.glob("tennis_news*.md")):
+                _, parsed = collect.parse_news_file(path)
+                items += [i for i in parsed if i.get("published") and i.get("url")]
+            if items:
+                break  # 가장 최근 날짜 폴더의 기사만 씁니다.
+        items.sort(key=lambda i: i["published"], reverse=True)
+        chosen = items[: max(1, min(limit, 5))]
+        return JSONResponse(
+            {"items": [{"title": i["title"], "source": i["source"], "url": i["url"],
+                        "published": i["published"].strftime("%Y-%m-%d %H:%M")} for i in chosen]},
+            headers={"Cache-Control": "no-store"},
         )
 
     return app

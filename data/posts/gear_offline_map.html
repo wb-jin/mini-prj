@@ -36,11 +36,11 @@
 const STORES = [
   { no: 1, name: "테니스메트로 LIVE 동대문점", addr: "서울 중구 장충단로 223, 평안빌딩 1층", lat: 37.564777, lng: 127.006942 },
   { no: 2, name: "테니스메트로 WORLD 잠실점", addr: "서울 송파구 올림픽로 300, 롯데월드몰 3층", lat: 37.513742, lng: 127.104246 },
-  { no: 3, name: "테니스메트로 CENTER 송파점", addr: "서울 송파구 백제고분로 486, 1층", lat: null, lng: null },
-  { no: 4, name: "테니스메트로 LITE 서초점", addr: "서울 서초구 효령로 320, 1층", lat: null, lng: null },
+  { no: 3, name: "테니스메트로 CENTER 송파점", addr: "서울 송파구 백제고분로 486, 올림픽파크빌 1층", lat: 37.513620, lng: 127.114618 },
+  { no: 4, name: "테니스메트로 LITE 서초점", addr: "서울 서초구 효령로 320, 1층", lat: 37.485560, lng: 127.019339 },
   { no: 5, name: "테니스메트로 I-PARK 용산점", addr: "서울 용산구 한강대로23길 55, 현대아이파크몰 5층", lat: 37.529250, lng: 126.964177 },
   { no: 6, name: "비트로 동대문역사점", addr: "서울 중구 을지로 252, 1층", lat: 37.565761, lng: 127.006991 },
-  { no: 7, name: "비트로 송파점", addr: "서울 송파구 마천로 168, 동명빌딩 1층 101호", lat: null, lng: null }
+  { no: 7, name: "비트로 송파점", addr: "서울 송파구 마천로 168, 동명빌딩 1층 101호", lat: 37.503580, lng: 127.137560, approx: true }
 ];
 
 const map = L.map("map");
@@ -54,7 +54,7 @@ const markers = {};
 for (const s of STORES) {
   if (s.lat === null) continue;
   const icon = L.divIcon({ className: "", html: `<div class="pin">${s.no}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
-  markers[s.no] = L.marker([s.lat, s.lng], { icon }).addTo(map).bindPopup(`<b>${s.no}. ${s.name}</b><br>${s.addr}`);
+  markers[s.no] = L.marker([s.lat, s.lng], { icon }).addTo(map).bindPopup(`<b>${s.no}. ${s.name}</b><br>${s.addr}` + (s.approx ? "<br><i>대략적인 위치입니다. 정확한 위치는 주소로 확인하세요.</i>" : ""));
   bounds.push([s.lat, s.lng]);
 }
 map.fitBounds(bounds, { padding: [40, 40] });
@@ -66,6 +66,14 @@ for (const s of STORES) {
   row.innerHTML = `<div class="num">${s.no}</div><div><b>${s.name}</b><span>${s.addr}</span></div>`;
   if (markers[s.no]) {
     row.addEventListener("click", () => { map.setView([s.lat, s.lng], 16); markers[s.no].openPopup(); });
+  } else {
+    // 정확한 좌표를 확인하지 못한 매장입니다. 엉뚱한 곳에 찍지 않고, 누르면 네이버 지도에서 주소로 찾아 줍니다.
+    const hint = document.createElement("span");
+    hint.textContent = "지도에 위치 표시가 없습니다. 누르면 네이버 지도에서 엽니다.";
+    row.lastElementChild.appendChild(hint);
+    row.addEventListener("click", () => {
+      window.open("https://map.naver.com/p/search/" + encodeURIComponent(s.addr.split(",")[0]), "_blank", "noopener");
+    });
   }
   box.appendChild(row);
 }

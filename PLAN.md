@@ -38,7 +38,7 @@
 - 가상환경: `sds-ax-practice/.venv` (Python 3.14). `langchain`, `langgraph`, `langgraph-checkpoint-sqlite`, `chromadb`, `fastapi`, `uvicorn` 설치돼 있음
 - `ragas` 0.4.4: 2026-12-09 설치
 - `pytest` 9.2.0: 2026-12-10 설치. 시험은 unittest로 쓰여 있고 두 명령으로 모두 돌아감
-- 매일 9시 10분 뉴스 수집: 윈도우 작업 스케줄러에 등록됨
+- 매일 17시 50분 뉴스 수집: 윈도우 작업 스케줄러에 등록됨
 
 ### 아직 없는 것
 

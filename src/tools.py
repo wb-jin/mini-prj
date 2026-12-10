@@ -32,11 +32,11 @@ def _format_hits(category: str, hits: list[dict]) -> str:
     """검색 결과를 모델이 읽기 좋은 글로 바꿉니다. 항목마다 출처를 붙입니다."""
     name = CATEGORY_NAMES.get(category, category)
     if not hits:
-        return f"[{name}] 모아 둔 글에서 관련 항목을 찾지 못했습니다."
+        return f"[{name}] 테니스 정보 도우미 DB에서 관련 항목을 찾지 못했습니다."
     parts = []
     for hit in hits:
         links = "\n".join(f"원문 링크: {u}" for u in hit["links"][:3])
-        parts.append(f"<글 출처=\"모아 둔 글 · {name} · {hit['title']}\">\n{hit['text']}\n{links}\n</글>")
+        parts.append(f"<글 출처=\"테니스 정보 도우미 DB · {name} · {hit['title']}\">\n{hit['text']}\n{links}\n</글>")
     return "\n\n".join(parts)
 
 
@@ -52,7 +52,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
         wanted = [f for f in filters if f]
         hits = search_fn(category, query, wanted)
         for hit in hits:
-            collector.add(hit["doc_id"], hit["text"], "모아 둔 글")
+            collector.add(hit["doc_id"], hit["text"], "테니스 정보 도우미 DB")
         text = _format_hits(category, hits)
         # 조건에 맞는 글이 하나도 없어 조건 없이 찾은 경우, 모델이 그 글을 조건에 맞는 글로 착각하지 않게 알립니다.
         if wanted and hits and not all(hit.get("matched", True) for hit in hits):
@@ -62,7 +62,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_pro_matches(query: str, year: str = "", region: str = "") -> str:
-        """프로 테니스 대회 일정과 경기 결과를 모아 둔 글에서 찾는다. 데이비스컵, 코리아오픈, 챌린저, 그랜드슬램 일정 등.
+        """프로 테니스 대회 일정과 경기 결과를 테니스 정보 도우미 DB에서 찾는다. 데이비스컵, 코리아오픈, 챌린저, 그랜드슬램 일정 등.
 
         Args:
             query: 검색어 (예: "데이비스컵 이탈리아전 결과")
@@ -73,7 +73,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_pro_players(query: str, group: str = "") -> str:
-        """테니스 선수의 프로필, 최근 소식, 성적, 인스타그램 주소를 모아 둔 글에서 찾는다.
+        """테니스 선수의 프로필, 최근 소식, 성적, 인스타그램 주소를 테니스 정보 도우미 DB에서 찾는다.
 
         Args:
             query: 검색어 (예: "권순우 키 최고 랭킹")
@@ -83,7 +83,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_beginner_tournaments(query: str, year: str = "") -> str:
-        """테니스 입문자(테린이)와 동호인이 나갈 수 있는 대회, 부서 구분, 대회를 신청하는 앱과 사이트를 모아 둔 글에서 찾는다.
+        """테니스 입문자(테린이)와 동호인이 나갈 수 있는 대회, 부서 구분, 대회를 신청하는 앱과 사이트를 테니스 정보 도우미 DB에서 찾는다.
 
         Args:
             query: 검색어 (예: "테린이 대회 참가 자격")
@@ -93,7 +93,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_courts(query: str, area: str = "", indoor: str = "") -> str:
-        """서울, 구리, 하남의 테니스장(코트 대여) 정보와 코트 종류 설명을 모아 둔 글에서 찾는다. 예약 방법, 운영 시간, 이용 요금, 바닥 종류 등.
+        """서울, 구리, 하남의 테니스장(코트 대여) 정보와 코트 종류 설명을 테니스 정보 도우미 DB에서 찾는다. 예약 방법, 운영 시간, 이용 요금, 바닥 종류 등.
 
         Args:
             query: 검색어 (예: "예약 방법 이용 요금")
@@ -104,7 +104,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_lessons(query: str, area: str = "", indoor: str = "") -> str:
-        """테니스 레슨을 받을 수 있는 기관, 아카데미, 앱을 모아 둔 글에서 찾는다. 위치, 수업 형태, 수강료, 신청 방법 등.
+        """테니스 레슨을 받을 수 있는 기관, 아카데미, 앱을 테니스 정보 도우미 DB에서 찾는다. 위치, 수업 형태, 수강료, 신청 방법 등.
 
         Args:
             query: 검색어 (예: "1:1 레슨 수강료")
@@ -115,7 +115,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_gear(query: str, kind: str = "") -> str:
-        """테니스 장비 정보를 모아 둔 글에서 찾는다. 구매처(오프라인 매장, 온라인 쇼핑몰), 신제품 라켓, 테니스화, 할인과 브랜드 이벤트.
+        """테니스 장비 정보를 테니스 정보 도우미 DB에서 찾는다. 구매처(오프라인 매장, 온라인 쇼핑몰), 신제품 라켓, 테니스화, 할인과 브랜드 이벤트.
 
         Args:
             query: 검색어 (예: "라켓 파는 매장 위치")
@@ -125,7 +125,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_videos(query: str, platform: str = "") -> str:
-        """혼자 테니스를 공부할 때 볼 유튜브 채널과 인스타그램 계정을 모아 둔 글에서 찾는다.
+        """혼자 테니스를 공부할 때 볼 유튜브 채널과 인스타그램 계정을 테니스 정보 도우미 DB에서 찾는다.
 
         Args:
             query: 검색어 (예: "서브 레슨 채널")
@@ -135,7 +135,7 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     @tool
     def search_news(query: str, date: str = "") -> str:
-        """최근 테니스 뉴스(매일 아침 모은 기사의 제목과 링크, 게시 날짜별로 정리)에서 찾는다.
+        """최근 테니스 뉴스(매일 저녁 모은 기사의 제목과 링크, 게시 날짜별로 정리)에서 찾는다.
         "최근 소식", "요즘", "이번 주", "오늘" 같은 질문이나 선수·대회의 새 소식을 물을 때 쓴다.
 
         Args:

@@ -73,7 +73,7 @@ class ToolsTest(unittest.TestCase):
 
     def test_result_text_names_the_source(self):
         text = self.tools["search_lessons"].invoke({"query": "레슨"})
-        self.assertIn("모아 둔 글 · 테니스 레슨 · 가", text)
+        self.assertIn("테니스 정보 도우미 DB · 테니스 레슨 · 가", text)
         self.assertIn("원문 링크: http://example.com/a", text)
 
 
