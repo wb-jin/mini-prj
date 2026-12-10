@@ -30,7 +30,8 @@ REGION = "us-east-1"
 
 def data_dir() -> Path:
     """자료 폴더 경로를 돌려줍니다. TENNIS_DATA_DIR 환경 변수가 있으면 그 값을 씁니다."""
-    return Path(os.environ.get("TENNIS_DATA_DIR", DEFAULT_DATA_DIR))
+    # 환경 변수가 빈 값으로 잡혀 있으면 없는 것으로 봅니다. 빈 값을 그대로 쓰면 현재 폴더를 읽게 됩니다.
+    return Path(os.environ.get("TENNIS_DATA_DIR") or DEFAULT_DATA_DIR)
 
 
 def _default_embeddings():

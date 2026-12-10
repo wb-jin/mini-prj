@@ -43,3 +43,25 @@ class PriceNoticeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PerPersonNoticeTest(unittest.TestCase):
+    """2:1 레슨 비용을 답할 때 한 사람당 금액이라는 안내가 빠지지 않는지 봅니다."""
+
+    def trace(self, lesson_format):
+        return [{"step": "estimate_start_cost", "input": {"lesson_format": lesson_format, "lessons_per_week": 2, "months": 3}, "output": ""}]
+
+    def test_added_when_two_to_one_and_missing(self):
+        from src.agent import PER_PERSON_NOTICE, add_per_person_notice
+
+        answer = add_per_person_notice("레슨비는 평균 1,151,256원입니다.", self.trace("2:1"))
+        self.assertTrue(answer.endswith(PER_PERSON_NOTICE))
+
+    def test_not_added_when_already_said_or_one_to_one_or_no_cost_tool(self):
+        from src.agent import add_per_person_notice
+
+        said = "한 사람당 평균 1,151,256원입니다."
+        self.assertEqual(add_per_person_notice(said, self.trace("2:1")), said)
+        plain = "레슨비는 평균 1,500,000원입니다."
+        self.assertEqual(add_per_person_notice(plain, self.trace("1:1")), plain)
+        self.assertEqual(add_per_person_notice(plain, [{"step": "search_lessons", "input": {"query": "2:1"}, "output": ""}]), plain)

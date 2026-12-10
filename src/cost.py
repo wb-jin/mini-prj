@@ -94,9 +94,11 @@ def estimate_start_cost(
 
     parts: list[dict] = []
     if lesson:
+        # 2:1 레슨의 가격표 금액은 두 사람 합계가 아니라 한 사람이 내는 금액입니다. 답에서 빠지지 않게 항목 이름에 적습니다.
+        format_text = f"{lesson_format}, 한 사람당 금액" if lesson_format == "2:1" else lesson_format
         parts.append(
             {
-                "item": f"레슨 ({lesson_format}, 주 {lessons_per_week}회, {months}개월, 모두 {sessions}회)",
+                "item": f"레슨 ({format_text}, 주 {lessons_per_week}회, {months}개월, 모두 {sessions}회)",
                 "mean": lesson["mean"] * sessions,
                 "min": lesson["min"] * sessions,
                 "max": lesson["max"] * sessions,

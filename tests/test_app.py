@@ -15,7 +15,12 @@ from fastapi.testclient import TestClient
 from app import create_app
 
 
-def fake_answer(question: str) -> dict:
+# 서버가 넘겨준 대화 번호를 순서대로 적어 둡니다.
+seen_sessions: list = []
+
+
+def fake_answer(question: str, session_id: str | None = None) -> dict:
+    seen_sessions.append(session_id)
     return {
         "answer": f"가짜 답: {question}",
         "contexts": [{"doc_id": "pro_players.md#정현", "text": "정현 소개", "source": "모아 둔 글"}],
@@ -23,7 +28,7 @@ def fake_answer(question: str) -> dict:
     }
 
 
-def broken_answer(question: str) -> dict:
+def broken_answer(question: str, session_id: str | None = None) -> dict:
     raise RuntimeError("일부러 낸 오류")
 
 
@@ -57,6 +62,22 @@ class AppTest(unittest.TestCase):
         for payload in ({"question": ""}, {"question": "   "}, {}, {"question": None}):
             with self.subTest(payload=payload):
                 self.assertEqual(self.client.post("/query", json=payload).status_code, 422)
+
+    def test_session_id_is_passed_to_the_answer_function(self):
+        seen_sessions.clear()
+        self.client.post("/query", json={"question": "권순우 선수 알려줘", "session_id": "대화-1"})
+        self.client.post("/query", json={"question": "그 선수 최근 소식은?", "session_id": "  대화-1  "})
+        self.assertEqual(seen_sessions, ["대화-1", "대화-1"])
+
+    def test_missing_or_blank_session_id_means_no_session(self):
+        seen_sessions.clear()
+        for payload in ({"question": "가"}, {"question": "가", "session_id": None}, {"question": "가", "session_id": "   "}):
+            self.assertEqual(self.client.post("/query", json=payload).status_code, 200)
+        self.assertEqual(seen_sessions, [None, None, None])
+
+    def test_too_long_session_id_is_rejected(self):
+        response = self.client.post("/query", json={"question": "가", "session_id": "가" * 101})
+        self.assertEqual(response.status_code, 422)
 
     def test_health(self):
         response = self.client.get("/health")

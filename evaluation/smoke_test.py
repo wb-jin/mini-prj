@@ -60,7 +60,6 @@ def main() -> None:
                 "expected_tools": expected,
                 "called_tools": called,
                 "tools_ok": all(t in called for t in expected),
-                "used_web": "web_search" in called,
                 "seconds": round(time.time() - started, 1),
                 "contexts": [c["doc_id"] for c in out["contexts"]],
                 "answer": out["answer"],
@@ -71,7 +70,7 @@ def main() -> None:
     out_path = Path(__file__).resolve().parent / "smoke_results.json"
     out_path.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
     ok = sum(r["tools_ok"] for r in rows)
-    print(f"\n도구 선택이 맞은 문항: {ok}/{len(rows)} · 웹 검색을 쓴 문항: {sum(r['used_web'] for r in rows)}")
+    print(f"\n도구 선택이 맞은 문항: {ok}/{len(rows)}")
     print(f"결과 저장: {out_path}")
 
 

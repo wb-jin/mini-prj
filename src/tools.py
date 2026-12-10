@@ -40,13 +40,12 @@ def _format_hits(category: str, hits: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector, web_search_fn=None) -> list:
-    """검색 도구 일곱 개, 비용 계산 도구 하나, 웹 검색 도구 하나를 만들어 돌려줍니다.
+def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector) -> list:
+    """검색 도구 여덟 개와 비용 계산 도구 하나를 만들어 돌려줍니다.
 
     Args:
         search_fn: (category, query, filters) -> 검색 결과 목록. 실제로는 retriever.search를 감싼 함수입니다.
         collector: 찾은 글을 모아 둘 곳
-        web_search_fn: (query) -> [{"title", "body", "href"}]. 주지 않으면 ddgs로 검색합니다.
     """
 
     def run(category: str, query: str, filters: list[str]) -> str:
@@ -147,32 +146,6 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
         return run("news", query, [date])
 
     @tool
-    def web_search(query: str) -> str:
-        """웹에서 검색한다. 모아 둔 글을 먼저 찾아봤는데 답이 없을 때만 쓴다.
-
-        Args:
-            query: 검색어
-        """
-        try:
-            if web_search_fn is not None:
-                results = web_search_fn(query)
-            else:
-                from ddgs import DDGS
-
-                results = DDGS(timeout=10).text(query, max_results=5)
-        except Exception as exc:  # 검색이 막히거나 시간이 넘어가도 답변 자체는 이어 갑니다.
-            return f"[웹 검색] 검색에 실패했습니다: {type(exc).__name__}"
-        if not results:
-            return "[웹 검색] 결과가 없습니다."
-        parts = []
-        for i, r in enumerate(results, 1):
-            href = r.get("href", "")
-            text = f"{r.get('title', '')}\n{r.get('body', '')}"
-            collector.add(f"web#{i}:{href}", text, "웹 검색")
-            parts.append(f"<글 출처=\"웹 검색\">\n{text}\n링크: {href}\n</글>")
-        return "\n\n".join(parts)
-
-    @tool
     def estimate_start_cost(lesson_format: str = "1:1", lessons_per_week: int = 1, months: int = 1) -> str:
         """테니스를 처음 시작할 때 드는 비용을 가격표로 계산한다. 레슨비, 입문용 라켓, 테니스화의 평균과 범위, 합계를 돌려준다.
         "처음 시작하면 얼마 들어?", "레슨 한 달에 평균 얼마야?", "입문용 라켓은 보통 얼마야?" 같은 질문에 쓴다. 숫자를 직접 계산하지 말고 이 도구를 부른다.
@@ -198,5 +171,4 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
         search_gear,
         search_videos,
         search_news,
-        web_search,
     ]

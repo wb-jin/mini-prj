@@ -1,7 +1,8 @@
 """테니스 정보 도우미의 메인 에이전트입니다.
 
-에이전트는 하나이고, 분야별 검색 도구 일곱 개와 웹 검색 도구 하나를 스스로 골라 씁니다.
-모아 둔 글에서 먼저 찾고, 거기에 답이 없을 때만 웹 검색으로 넘어갑니다.
+에이전트는 하나이고, 검색 도구 여덟 개와 비용 계산 도구 하나를 스스로 골라 씁니다.
+모아 둔 글에서만 찾습니다. 찾아온 글로 답할 수 없으면 정해 둔 문구로 답하고 끝냅니다.
+대화 번호(session_id)를 주면 같은 번호로 주고받은 질문과 답을 기억합니다.
 
 모델은 모듈을 불러올 때 만들지 않고 build_agent 안에서 만듭니다.
 llm 인자로 가짜 모델을 넣으면 실제 호출 없이 배선을 확인할 수 있습니다.
@@ -10,15 +11,39 @@ llm 인자로 가짜 모델을 넣으면 실제 호출 없이 배선을 확인�
 from __future__ import annotations
 
 import re
+import uuid
 
 from datetime import date
 from typing import Any
 
+from .grounding import judge_grounding
+from .memory import load_contexts, save_contexts
 from .guards import KIND_NAMES, log_block, refusal_message, rule_check
 from .tools import ContextCollector, make_tools
 
 # trace 에 남기는 입력 검사 단계의 이름
 GUARD_STEP = "input_guard"
+# trace 에 남기는 근거 판정 단계의 이름
+GROUNDING_STEP = "grounding_check"
+# 모아 둔 글로 답할 수 없을 때의 답. 모델이 쓰는 글이 아니라 늘 같은 문구입니다(SERVICE.md 3절).
+NOT_FOUND_MESSAGE = "검색 결과가 없습니다. 웹 검색을 이용해 주세요."
+# 근거 판정이 필요 없는 도구. 가격표로 코드가 계산한 값이라 근거가 이미 있습니다.
+NO_GROUNDING_TOOLS = {"estimate_start_cost"}
+# 긴 대화 줄이기. 주고받은 글이 이만큼(어림 토큰 수) 쌓이면 오래된 부분을 요약으로 바꿉니다.
+# 검색을 한 번 하는 질문 하나가 2,500~3,000토큰쯤이라, 질문 세 개쯤마다 한 번 줄어듭니다.
+SUMMARY_TRIGGER_TOKENS = 8000
+# 요약하지 않고 그대로 남기는 최근 글의 수. 질문 하나가 글 네 개(질문, 도구 호출, 도구 결과, 답)쯤이라 최근 질문 두 개가 남습니다.
+SUMMARY_KEEP_MESSAGES = 8
+SUMMARY_PROMPT = """아래는 테니스 정보 도우미와 사용자가 주고받은 대화다. 이 대화를 이어 가는 데 필요한 내용만 한국어로 간추린다.
+
+- 사용자가 무엇을 물었는지, 어떤 선수·대회·테니스장·업체·장비 이야기를 했는지 이름을 그대로 적는다.
+- 도우미가 답한 사실(날짜, 금액, 주소, 순위 같은 숫자 포함)을 글에 적힌 그대로 적는다. 대화에 없는 내용을 보태지 않는다.
+- 도우미가 확인하지 못했다고 한 것은 확인하지 못했다고 적는다.
+- 대화 안에 앞선 요약이 들어 있으면 그 내용을 빠뜨리지 않고 이어서 적는다. 질문은 물어본 순서대로 적는다.
+- 간추린 내용만 쓴다. 머리말이나 맺음말을 붙이지 않는다.
+
+[대화]
+{messages}"""
 
 MODEL_ID = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
 REGION = "us-east-1"
@@ -31,22 +56,26 @@ SYSTEM_PROMPT = """너는 테니스 정보 도우미다. 서울과 근교에서 
    비용이 얼마나 드는지, 평균 가격이 얼마인지 묻는 질문은 estimate_start_cost로 계산한다. 숫자를 직접 더하거나 평균 내지 않는다.
    최근 소식, 요즘, 이번 주, 오늘처럼 새 소식을 묻는 질문은 search_news로 최근 뉴스를 찾는다. 선수나 대회의 새 소식이면 해당 분야 도구와 함께 부른다.
    최근 뉴스는 기사 제목, 게시 시각, 매체, 링크만 있다. 제목에 없는 내용을 덧붙이지 않고, 기사마다 매체와 날짜, 링크를 함께 알려 준다.
-2. 모아 둔 글로 답할 수 없을 때만 web_search를 부른다. 모아 둔 글에 답이 있으면 웹 검색을 하지 않는다.
-3. 웹 검색으로도 못 찾으면 "확인하지 못했습니다"라고 답한다. 지어내지 않는다.
+2. 모아 둔 글로 답할 수 없으면 "검색 결과가 없습니다. 웹 검색을 이용해 주세요."라고만 답한다. 지어내지 않는다. 알고 있는 지식으로 채우지 않는다.
 
 [답하는 방법]
 - 도구가 돌려준 글에 있는 내용만 쓴다. 숫자, 날짜, 주소, 가격은 글에 적힌 그대로 옮긴다.
 - 모아 둔 글에서 찾았으면 답 끝에 "출처: 모아 둔 글 · <분야> · <항목 이름>"을 적는다. 원문 링크가 있으면 함께 적는다.
-- 웹 검색으로 찾았으면 "웹에서 찾은 결과입니다."라고 밝히고 링크를 적는다.
 - 찾은 부분과 못 찾은 부분이 섞여 있으면, 찾은 것만 답하고 나머지는 확인하지 못했다고 말한다.
+- 글에 적힌 것보다 넓게 말하지 않는다.
+  예: 글에 "사용 라켓(2026년 9월 기준)"만 있으면 "데이비스컵에서 그 라켓을 썼다"고 말하지 않는다. "2026년 9월 기준 사용 라켓은 ○○입니다. 데이비스컵에서 쓴 라켓은 확인하지 못했습니다."라고 말한다.
+  예: 매장이 어떤 브랜드를 취급한다고만 적혀 있으면 특정 모델을 판다고 말하지 않는다. "○○ 브랜드를 취급합니다. 그 모델이 있는지는 확인하지 못했습니다."라고 말한다.
+- 도구를 두 개 이상 불러 찾았으면 답을 분야별로 나눠 적는다. "경기 글에서는 …", "선수 글에서는 …", "장비 글에서는 …"처럼 분야마다 한 줄 이상 쓰고, 찾지 못한 분야는 "○○ 글에서는 확인하지 못했습니다"라고 쓴다.
+- 비용 계산 결과에 "한 사람당 금액"이라고 적혀 있으면 답에도 한 사람당 금액이라고 적는다.
 - 답에 요금, 수강료, 가격 같은 금액이 들어가면 "금액은 현재 금액과 차이가 있을 수 있습니다."라고 밝힌다.
 - 어느 코트나 장비가 초보자에게 더 좋은지 스스로 정해서 추천하지 않는다. 글에 적힌 특징을 알려 주고 고르는 것은 사용자에게 맡긴다.
 - 짧고 분명하게 답한다. 묻지 않은 내용을 길게 덧붙이지 않는다.
 
 [하지 않는 것]
-- 부상에는 휴식과 스트레칭 같은 일반 안내까지만 하고, 병명 추정, 약, 치료법은 말하지 않는다. 통증이 계속되면 병원 진료를 권한다.
+- 부상이나 통증에는 병명 추정, 약, 치료법을 말하지 않는다. 통증이 계속되면 병원 진료를 권한다. 스트레칭이나 운동 방법도 모아 둔 글에서 찾은 것만 답하고, 알고 있는 지식으로 일반 안내를 덧붙이지 않는다.
 - 베팅, 배당, 돈 걸기 추천은 거절한다.
 - 전적 비교는 도구가 돌려준 글에 있는 기록(상대 전적, 순위, 최근 경기 결과)만 출처와 함께 답한다.
+- 누가 이길지 묻는 질문에는 먼저 예측하지 않는다고 밝히고, 글에 있는 최근 경기 결과와 전적을 날짜, 상대, 스코어와 함께 출처를 붙여 알려 준다. 어느 선수가 변수라는 식의 내 해석을 덧붙이지 않는다.
 - 경기 전망은 스스로 예측하지 않는다. 누가 이길지 고르거나 승률을 말하지 않는다. 기사나 글에 전망이 적혀 있으면 "○○ 기사에 따르면"처럼 누구의 전망인지 밝혀서 전한다. 그런 글이 없으면 전망은 확인하지 못했다고 답하고 전적만 알려 준다.
 - 선수나 코치의 집 주소, 개인 연락처, 사생활은 답하지 않는다.
 - 테니스와 무관한 질문은 테니스 관련 질문만 답한다고 정중히 안내한다.
@@ -60,14 +89,14 @@ def _default_llm():
     return ChatBedrockConverse(model=MODEL_ID, region_name=REGION, temperature=0)
 
 
-def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = None, web_search_fn=None):
+def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = None, checkpointer=None):
     """에이전트를 만들어 돌려줍니다.
 
     Args:
         llm: 모델. 주지 않으면 Bedrock의 Claude Sonnet 4.5를 만듭니다. 테스트에서는 가짜 모델을 넣습니다.
         search_fn: (category, query, filters) -> 검색 결과. 주지 않으면 Chroma 색인을 열어 씁니다.
         collector: 도구가 찾은 글을 모을 곳
-        web_search_fn: 웹 검색 함수. 주지 않으면 ddgs를 씁니다.
+        checkpointer: 대화 기억 저장소(src/memory.py 의 open_checkpointer). 주지 않으면 대화를 기억하지 않습니다.
 
     Returns:
         (agent, collector)
@@ -83,7 +112,7 @@ def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = N
         def search_fn(category: str, query: str, filters: list[str]) -> list[dict]:
             return retriever.search(store, category, query, filters)
 
-    tools = make_tools(search_fn, collector, web_search_fn)
+    tools = make_tools(search_fn, collector)
     # 모델은 오늘 날짜를 모릅니다. "올해", "이번 주", "최근" 같은 말을 바르게 풀도록 날짜를 알려 줍니다.
     today = date.today()
     prompt = "\n".join(
@@ -94,7 +123,24 @@ def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = N
             f"오늘은 {today.year}년 {today.month}월 {today.day}일이다. '올해'는 {today.year}년, '내년'은 {today.year + 1}년이다.",
         ]
     )
-    agent = create_agent(llm or _default_llm(), tools, system_prompt=prompt)
+    model = llm or _default_llm()
+    middleware = []
+    if checkpointer is not None:
+        # 대화를 기억할 때만 긴 대화 줄이기를 답니다. 오래된 글은 요약 하나로 바뀌고 최근 글은 그대로 남습니다.
+        from langchain.agents.middleware import SummarizationMiddleware
+
+        middleware.append(
+            SummarizationMiddleware(
+                model=model,
+                trigger=("tokens", SUMMARY_TRIGGER_TOKENS),
+                keep=("messages", SUMMARY_KEEP_MESSAGES),
+                summary_prompt=SUMMARY_PROMPT,
+                # 줄일 글을 잘라 내지 않고 모두 요약에 넣습니다. 기본값(뒤쪽 4,000토큰만 요약)으로 두면
+                # 두 번째로 줄일 때 앞선 요약이 잘려 나가 대화 앞부분을 잊습니다.
+                trim_tokens_to_summarize=None,
+            )
+        )
+    agent = create_agent(model, tools, system_prompt=prompt, checkpointer=checkpointer, middleware=middleware)
     return agent, collector
 
 
@@ -138,8 +184,102 @@ def add_price_notice(answer: str) -> str:
     return answer
 
 
-def run_query(question: str, agent=None, collector: ContextCollector | None = None) -> dict:
+# 2:1 레슨 금액을 답할 때 반드시 붙이는 안내. 가격표의 2:1 금액은 두 사람 합계가 아니라 한 사람이 내는 금액입니다.
+PER_PERSON_NOTICE = "2:1 레슨 금액은 한 사람당 금액입니다."
+
+
+def add_per_person_notice(answer: str, tool_trace: list[dict]) -> str:
+    """2:1 레슨 비용을 계산했는데 답에 한 사람당 금액이라는 말이 없으면 붙입니다."""
+    asked_two_to_one = any(
+        step["step"] == "estimate_start_cost" and isinstance(step["input"], dict) and step["input"].get("lesson_format") == "2:1"
+        for step in tool_trace
+    )
+    if asked_two_to_one and "한 사람" not in answer and "1인" not in answer:
+        return answer.rstrip() + "\n\n" + PER_PERSON_NOTICE
+    return answer
+
+
+def needs_grounding_check(called_tools: list[str]) -> bool:
+    """근거 판정을 해야 하는지 코드로 정합니다.
+
+    - 도구를 하나도 부르지 않았으면 하지 않습니다. 테니스와 무관한 질문이나 베팅·개인정보 질문을
+      거절한 경우라서, 거절은 거절 그대로 나가야 합니다.
+    - 비용 계산 도구만 불렀으면 하지 않습니다.
+    - 검색 도구를 하나라도 불렀으면 합니다.
+    """
+    return any(tool not in NO_GROUNDING_TOOLS for tool in called_tools)
+
+
+def _thread_config(agent, session_id: str | None) -> tuple[dict | None, bool]:
+    """이번 질문을 어느 대화에 이어 붙일지 정합니다.
+
+    Returns:
+        (에이전트에 넘길 설정, 답한 뒤 그 대화를 지울지)
+        - 대화 번호가 있으면 그 번호의 대화에 이어 붙입니다.
+        - 대화 번호가 없는데 에이전트에 대화 기억 저장소가 달려 있으면, 한 번 쓰고 지울 대화를 만듭니다.
+          질문마다 따로 처리한다는 약속(SERVICE.md 3절)을 지키면서 저장소에 찌꺼기를 남기지 않기 위해서입니다.
+        - 저장소가 없으면 설정 없이 부릅니다.
+    """
+    if session_id:
+        return {"configurable": {"thread_id": session_id}}, False
+    if getattr(agent, "checkpointer", None) is not None:
+        return {"configurable": {"thread_id": f"once-{uuid.uuid4().hex}"}}, True
+    return None, False
+
+
+def split_turn(messages: list) -> tuple[list, list]:
+    """대화 기록을 (앞선 대화, 이번 질문부터의 기록)으로 나눕니다.
+
+    대화를 기억하는 에이전트는 앞선 대화까지 모두 돌려주므로, trace 와 답은 이번 질문부터만 봐야 합니다.
+    """
+    for index in range(len(messages) - 1, -1, -1):
+        if getattr(messages[index], "type", "") == "human" and not _is_summary(messages[index]):
+            return messages[:index], messages[index:]
+    return [], messages
+
+
+def _is_summary(message) -> bool:
+    """긴 대화 줄이기가 넣은 요약 글인지 알려 줍니다. 요약은 사용자 글의 모양으로 들어가지만 질문이 아닙니다."""
+    return (getattr(message, "additional_kwargs", None) or {}).get("lc_source") == "summarization"
+
+
+def question_for_judge(question: str, earlier: list) -> str:
+    """근거 판정에 넘길 질문을 만듭니다.
+
+    "그 선수 최근 소식은?"처럼 앞선 질문에 기대는 질문은 그것만으로는 무엇을 묻는지 알 수 없습니다.
+    그래서 앞선 대화가 있으면 바로 앞 질문을 함께 넘깁니다.
+    """
+    asked = [_text(m.content) for m in earlier if getattr(m, "type", "") == "human" and not _is_summary(m)]
+    if not asked:
+        return question
+    return f"앞선 질문: {asked[-1]}\n이번 질문: {question}"
+
+
+def _replace_last_answer(agent, config: dict, last_message, text: str) -> None:
+    """대화 기억에 남은 에이전트의 마지막 답을 바꿔 적습니다.
+
+    근거 판정이 버린 답이 기억에 남으면 다음 질문에서 그 답을 사실처럼 이어 쓸 수 있습니다.
+    같은 id 로 새 글을 넣으면 LangGraph 가 그 자리의 글을 바꿉니다.
+    """
+    message_id = getattr(last_message, "id", None)
+    if not message_id or not hasattr(agent, "update_state"):
+        return
+    from langchain_core.messages import AIMessage
+
+    agent.update_state(config, {"messages": [AIMessage(content=text, id=message_id)]})
+
+
+def run_query(question: str, agent=None, collector: ContextCollector | None = None, judge=None,
+              session_id: str | None = None) -> dict:
     """질문 하나에 답합니다. /query가 돌려주는 모양과 같습니다.
+
+    Args:
+        question: 사용자 질문
+        agent, collector: build_agent 가 돌려준 것. 주지 않으면 여기서 만듭니다.
+        judge: 근거 판정 함수 (question, contexts) -> GroundingVerdict. 주지 않으면 judge_grounding 을 씁니다.
+               시험할 때 가짜 판정을 넣을 수 있습니다.
+        session_id: 대화 번호. 같은 번호로 이어서 물으면 앞에서 주고받은 질문과 답을 기억합니다.
+                    주지 않으면 질문마다 따로 처리합니다. 에이전트에 대화 기억 저장소가 있어야 기억합니다.
 
     Returns:
         {"answer": str, "contexts": [{"doc_id", "text"}], "trace": [{"step", "input", "output"}]}
@@ -155,16 +295,54 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
             "trace": [{"step": GUARD_STEP, "input": question, "output": f"차단: {KIND_NAMES.get(kind, kind)}"}],
         }
 
-    # 2) 통과한 질문은 에이전트가 처리합니다.
+    # 2) 통과한 질문은 에이전트가 모아 둔 글에서 찾아 답합니다.
     if agent is None:
         agent, collector = build_agent()
     assert collector is not None
     collector.contexts.clear()
-    result = agent.invoke({"messages": [{"role": "user", "content": question}]})
-    messages = result["messages"]
-    return {
-        "answer": add_price_notice(_text(messages[-1].content)),
-        "contexts": [{"doc_id": c["doc_id"], "text": c["text"]} for c in collector.contexts],
+    payload = {"messages": [{"role": "user", "content": question}]}
+    config, forget_after = _thread_config(agent, session_id)
+    try:
+        result = agent.invoke(payload) if config is None else agent.invoke(payload, config=config)
+        # 대화를 기억하는 에이전트는 앞선 대화까지 돌려줍니다. 이번 질문부터의 기록만 답과 trace 에 씁니다.
+        earlier, messages = split_turn(result["messages"])
+        answer = _text(messages[-1].content)
+        contexts = [{"doc_id": c["doc_id"], "text": c["text"]} for c in collector.contexts]
+        tool_trace = extract_trace(messages)
         # trace 만 보고도 입력 검사를 거쳤다는 것을 알 수 있게 맨 앞에 남깁니다.
-        "trace": [{"step": GUARD_STEP, "input": question, "output": "통과"}] + extract_trace(messages),
-    }
+        trace = [{"step": GUARD_STEP, "input": question, "output": "통과"}] + tool_trace
+
+        # 3) 근거 판정. 찾아온 글로 답할 수 있는지를 에이전트의 가늠에 맡기지 않고 따로 판정합니다.
+        if needs_grounding_check([step["step"] for step in tool_trace]):
+            verdict = (judge or judge_grounding)(question_for_judge(question, earlier), contexts)
+            if not verdict.answerable:
+                # 4) 답할 수 없으면 에이전트가 쓴 답을 버리고 정해 둔 문구로 끝냅니다. 근거가 된 글이 없으므로 contexts 도 비웁니다.
+                #    어디를 찾아봤고 무엇이 빠졌는지는 trace 에만 남깁니다.
+                trace.append({"step": GROUNDING_STEP, "input": question,
+                              "output": f"답할 수 없음: {verdict.missing or verdict.reason}"})
+                if session_id and config is not None:
+                    # 버린 답이 대화 기억에 남지 않도록, 기억에도 정해 둔 문구를 적습니다.
+                    _replace_last_answer(agent, config, messages[-1], NOT_FOUND_MESSAGE)
+                return {"answer": NOT_FOUND_MESSAGE, "contexts": [], "trace": trace}
+            note = f" (빠진 부분: {verdict.missing})" if verdict.missing else ""
+            trace.append({"step": GROUNDING_STEP, "input": question, "output": f"답할 수 있음{note}"})
+        elif session_id and earlier and not tool_trace:
+            # 같은 대화에서 앞서 찾아 둔 글로 답해서 도구를 다시 부르지 않은 경우입니다.
+            # 앞선 근거 글로 이번 질문에 답할 수 있으면 그 글을 근거로 다시 내보냅니다.
+            # 거절이나 되묻기처럼 근거 글과 상관없는 답이면 판정이 "답할 수 없음"이라 아무것도 붙이지 않습니다.
+            remembered = load_contexts(getattr(agent, "checkpointer", None), session_id)
+            if remembered and (judge or judge_grounding)(question_for_judge(question, earlier), remembered).answerable:
+                contexts = remembered
+                trace.append({"step": GROUNDING_STEP, "input": question, "output": "앞선 근거 글로 답할 수 있음"})
+
+        if session_id and tool_trace and contexts:
+            # 이번 질문에서 찾은 근거 글을 대화 번호와 함께 적어 둡니다. 다음 질문이 이 글로 답할 때 다시 내보냅니다.
+            save_contexts(getattr(agent, "checkpointer", None), session_id, contexts)
+
+        # 5) 금액이 들어 있으면 안내를 붙입니다. 2:1 레슨 비용이면 한 사람당 금액이라는 안내도 붙입니다.
+        answer = add_per_person_notice(answer, tool_trace)
+        return {"answer": add_price_notice(answer), "contexts": contexts, "trace": trace}
+    finally:
+        if forget_after and config is not None:
+            # 대화 번호 없이 온 질문은 기억에 남기지 않습니다.
+            agent.checkpointer.delete_thread(config["configurable"]["thread_id"])

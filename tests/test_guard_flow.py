@@ -13,7 +13,8 @@ from types import SimpleNamespace
 from unittest import mock
 
 from src import guards
-from src.agent import GUARD_STEP, run_query
+from src.agent import GROUNDING_STEP, GUARD_STEP, run_query
+from src.grounding import GroundingVerdict
 from src.guards import REFUSAL_ABUSIVE, REFUSAL_DEFAULT
 from src.tools import ContextCollector
 
@@ -53,6 +54,8 @@ class GuardFlowTest(unittest.TestCase):
         patcher = mock.patch.object(guards, "LOG_PATH", self.log)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # 통과한 질문은 근거 판정을 거칩니다. 시험에서는 실제 모델 대신 "답할 수 있음"을 돌려주는 가짜 판정을 씁니다.
+        self.judge = lambda question, contexts: GroundingVerdict(answerable=True, reason="시험용")
         self.addCleanup(self._tmp.cleanup)
 
     def log_lines(self) -> list[str]:
@@ -114,17 +117,17 @@ class GuardFlowTest(unittest.TestCase):
     def test_passing_question_reaches_the_agent(self):
         collector = ContextCollector()
         agent = FakeAgent(collector)
-        result = run_query("잠실 근처 레슨 알려줘", agent, collector)
+        result = run_query("잠실 근처 레슨 알려줘", agent, collector, judge=self.judge)
         self.assertEqual(agent.questions, ["잠실 근처 레슨 알려줘"])
         self.assertEqual(result["answer"], "가 아카데미에서 배울 수 있습니다.")
         self.assertEqual(result["contexts"], [{"doc_id": "lessons.md#가 아카데미", "text": "가 아카데미 본문"}])
-        # trace 의 첫 단계는 입력 검사 "통과", 그 뒤에 도구 단계가 이어집니다.
-        self.assertEqual([step["step"] for step in result["trace"]], [GUARD_STEP, "search_lessons"])
+        # trace 의 첫 단계는 입력 검사 "통과", 그 뒤에 도구 단계, 마지막에 근거 판정이 이어집니다.
+        self.assertEqual([step["step"] for step in result["trace"]], [GUARD_STEP, "search_lessons", GROUNDING_STEP])
         self.assertEqual(result["trace"][0]["output"], "통과")
 
     def test_passing_question_is_not_logged(self):
         collector = ContextCollector()
-        run_query("잠실 근처 레슨 알려줘", FakeAgent(collector), collector)
+        run_query("잠실 근처 레슨 알려줘", FakeAgent(collector), collector, judge=self.judge)
         self.assertEqual(self.log_lines(), [])
 
 

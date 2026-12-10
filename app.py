@@ -4,6 +4,7 @@
 
     POST /query
     Body:     {"question": "사용자 질의"}
+              이어서 물으려면 {"question": "...", "session_id": "대화 번호"} (session_id 는 없어도 됨)
     Response: {"answer": "...",
                "contexts": [{"doc_id": "...", "text": "..."}],
                "trace": [{"step": "...", "input": "...", "output": "..."}]}
@@ -28,8 +29,8 @@ from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger("tennis.app")
 
-# 질문 하나를 받아 {"answer", "contexts", "trace"} 를 돌려주는 함수의 모양
-AnswerFn = Callable[[str], dict]
+# (질문, 대화 번호)를 받아 {"answer", "contexts", "trace"} 를 돌려주는 함수의 모양. 대화 번호는 없으면 None.
+AnswerFn = Callable[[str, "str | None"], dict]
 
 
 # ---------- 요청과 응답의 모양 ----------
@@ -48,6 +49,18 @@ class QueryRequest(BaseModel):
         if not value:
             raise ValueError("question 이 비어 있습니다.")
         return value
+
+    # 대화 번호. 같은 번호로 이어서 물으면 앞에서 주고받은 질문과 답을 기억합니다.
+    # 없으면 질문마다 따로 처리합니다. 가이드의 요청 모양({"question"})은 그대로 통합니다.
+    session_id: str | None = Field(default=None, max_length=100, description="대화 번호 (선택)")
+
+    @field_validator("session_id")
+    @classmethod
+    def blank_session_means_none(cls, value: str | None) -> str | None:
+        # 빈칸만 있는 대화 번호는 없는 것으로 봅니다.
+        if value is None:
+            return None
+        return value.strip() or None
 
 
 class ContextItem(BaseModel):
@@ -98,9 +111,11 @@ def _make_answer_fn() -> AnswerFn:
     load_dotenv(find_dotenv(usecwd=True))
 
     from src.agent import build_agent, run_query
+    from src.memory import open_checkpointer
 
-    agent, collector = build_agent()
-    return lambda question: run_query(question, agent, collector)
+    # 대화 기억 저장소를 달아 에이전트를 만듭니다. 대화 번호가 온 질문만 기억에 남습니다.
+    agent, collector = build_agent(checkpointer=open_checkpointer())
+    return lambda question, session_id=None: run_query(question, agent, collector, session_id=session_id)
 
 
 # ---------- 앱 조립 ----------
@@ -141,7 +156,7 @@ def create_app(answer_fn: AnswerFn | None = None) -> FastAPI:
         """질문 하나에 답합니다."""
         try:
             with lock:
-                result = get_answer_fn()(request.question)
+                result = get_answer_fn()(request.question, request.session_id)
         except Exception:
             # 자세한 오류는 서버 기록에만 남기고, 사용자에게는 짧게 알립니다.
             logger.exception("답을 만드는 중 오류: %s", request.question)

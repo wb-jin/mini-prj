@@ -90,6 +90,14 @@ class CostTest(unittest.TestCase):
         result = estimate_start_cost("1:1", 9, 0, price_dir=self.dir)
         self.assertIn("모두 20회", result["parts"][0]["item"])
 
+    def test_two_to_one_lesson_says_the_price_is_per_person(self):
+        # 2:1 레슨 금액은 한 사람이 내는 금액입니다. 계산 결과 글에 그 말이 들어가야 답에서 빠지지 않습니다.
+        two = estimate_start_cost("2:1", 2, 3, price_dir=self.dir)
+        self.assertIn("한 사람당 금액", two["parts"][0]["item"])
+        self.assertIn("한 사람당 금액", format_estimate(two))
+        one = estimate_start_cost("1:1", 2, 3, price_dir=self.dir)
+        self.assertNotIn("한 사람당", format_estimate(one))
+
     def test_missing_price_tables_give_empty_result(self):
         with tempfile.TemporaryDirectory() as empty:
             self.assertIsNone(lesson_cost("1:1", price_dir=Path(empty)))
