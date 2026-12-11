@@ -30,20 +30,19 @@ NOT_FOUND_MESSAGE = "검색 결과가 없습니다. 웹 검색을 이용해 주�
 # 근거 판정이 필요 없는 도구. 가격표로 코드가 계산한 값이라 근거가 이미 있습니다.
 NO_GROUNDING_TOOLS = {"estimate_start_cost"}
 # 긴 대화 줄이기. 주고받은 글이 이만큼(어림 토큰 수) 쌓이면 오래된 부분을 요약으로 바꿉니다.
-# 검색을 한 번 하는 질문 하나가 2,500~3,000토큰쯤이라, 질문 세 개쯤마다 한 번 줄어듭니다.
-SUMMARY_TRIGGER_TOKENS = 8000
+# 모델이 실제로 센 토큰 수를 기준으로 하며, 한글은 글자 수에 비해 토큰이 많이 나옵니다.
+# 처음에는 8,000 이었습니다. 검색 한 번의 결과가 3~5천 토큰이라 질문 하나에서 검색을 두세 번만 해도 넘었고,
+# 그래서 두 번째 질문에서 벌써 요약이 돌아 응답이 4초쯤 늦어졌습니다. 2026-12-11 에 30,000 으로 올렸습니다.
+SUMMARY_TRIGGER_TOKENS = 30000
 # 요약하지 않고 그대로 남기는 최근 글의 수. 질문 하나가 글 네 개(질문, 도구 호출, 도구 결과, 답)쯤이라 최근 질문 두 개가 남습니다.
 SUMMARY_KEEP_MESSAGES = 8
-SUMMARY_PROMPT = """아래는 테니스 정보 도우미와 사용자가 주고받은 대화다. 이 대화를 이어 가는 데 필요한 내용만 한국어로 간추린다.
-
-- 사용자가 무엇을 물었는지, 어떤 선수·대회·테니스장·업체·장비 이야기를 했는지 이름을 그대로 적는다.
-- 도우미가 답한 사실(날짜, 금액, 주소, 순위 같은 숫자 포함)을 글에 적힌 그대로 적는다. 대화에 없는 내용을 보태지 않는다.
-- 도우미가 확인하지 못했다고 한 것은 확인하지 못했다고 적는다.
-- 대화 안에 앞선 요약이 들어 있으면 그 내용을 빠뜨리지 않고 이어서 적는다. 질문은 물어본 순서대로 적는다.
-- 간추린 내용만 쓴다. 머리말이나 맺음말을 붙이지 않는다.
-
-[대화]
-{messages}"""
+# 요약에 남기는 길이(글자 수). 질문 하나의 답은 앞부분만 남기고, 요약 전체가 너무 길어지면 오래된 답부터 더 줄입니다.
+SUMMARY_ANSWER_CHARS = 300
+SUMMARY_OLD_ANSWER_CHARS = 80
+SUMMARY_MAX_CHARS = 12000
+# 긴 대화 줄이기가 요약 글 앞에 붙이는 말(LangChain 이 정한 글귀)
+SUMMARY_PREFIX = "Here is a summary of the conversation to date:"
+SUMMARY_HEADER = "앞선 대화에서 주고받은 질문과 답입니다. 답은 앞부분만 적었습니다."
 
 
 SYSTEM_PROMPT = """너는 테니스 정보 도우미다. 서울과 근교에서 테니스를 취미로 치는 사람, 특히 입문자의 질문에 한국어 존댓말로 답한다.
@@ -90,6 +89,8 @@ def _default_llm():
     from .models import chat_model
 
     return chat_model()
+
+
 
 
 def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = None, checkpointer=None):
@@ -139,7 +140,8 @@ def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = N
                 model=model,
                 trigger=("tokens", SUMMARY_TRIGGER_TOKENS),
                 keep=("messages", SUMMARY_KEEP_MESSAGES),
-                summary_prompt=SUMMARY_PROMPT,
+                # 요약은 모델에게 시키지 않고 코드가 만듭니다(summarize_turns 의 설명 참고).
+                summarizer=summarize_turns,
                 # 줄일 글을 잘라 내지 않고 모두 요약에 넣습니다. 기본값(뒤쪽 4,000토큰만 요약)으로 두면
                 # 두 번째로 줄일 때 앞선 요약이 잘려 나가 대화 앞부분을 잊습니다.
                 trim_tokens_to_summarize=None,
@@ -154,6 +156,54 @@ def _text(content: Any) -> str:
     if isinstance(content, list):
         return "".join(b.get("text", "") for b in content if isinstance(b, dict))
     return content or ""
+
+
+def _one_line(text: str, limit: int) -> str:
+    """여러 줄의 글을 한 줄로 만들고 limit 글자에서 자릅니다."""
+    line = re.sub(r"\s+", " ", text).strip()
+    return line if len(line) <= limit else line[: limit - 1] + "…"
+
+
+def summarize_turns(messages: list) -> str:
+    """오래된 대화를 요약 글로 바꿉니다. 모델을 부르지 않고 코드로 만듭니다.
+
+    질문마다 "질문"과 "답의 앞부분"을 한 쌍으로 적고, 앞선 요약이 있으면 그 뒤에 이어 붙입니다.
+
+    처음에는 모델에게 요약을 시켰습니다. 그런데 대화가 길어져 세 번째로 요약할 때 모델이 요약문 대신
+    엉뚱한 글(가짜 도구 호출문)을 내놓았고, 그 한 번으로 앞선 대화 전체가 사라졌습니다(2026-12-11).
+    코드로 만들면 앞선 요약이 그대로 이어지고, 모델을 한 번 덜 불러 그만큼 빨라집니다.
+    """
+    previous: list[str] = []
+    pairs: list[list[str]] = []
+    for message in messages:
+        kind = getattr(message, "type", "")
+        text = _text(message.content)
+        if _is_summary(message):
+            # 앞선 요약은 내용을 그대로 이어 갑니다.
+            body = text.split(SUMMARY_PREFIX, 1)[-1].strip()
+            previous += [line for line in body.split("\n") if line.strip() and line.strip() != SUMMARY_HEADER]
+        elif kind == "human":
+            pairs.append([_one_line(text, SUMMARY_ANSWER_CHARS), ""])
+        elif kind == "ai" and text.strip() and pairs:
+            pairs[-1][1] = _one_line(text, SUMMARY_ANSWER_CHARS)  # 그 질문의 마지막 답만 남깁니다.
+    lines = list(previous)
+    for question, answer in pairs:
+        lines.append(f"- 질문: {question}")
+        lines.append(f"  답: {answer or '(답은 이어지는 대화에 있음)'}")
+    return "\n".join([SUMMARY_HEADER] + _shrink_summary(lines))
+
+
+def _shrink_summary(lines: list[str]) -> list[str]:
+    """요약이 너무 길면 오래된 답부터 더 짧게 줄입니다. 질문은 지우지 않습니다."""
+    total = sum(len(line) + 1 for line in lines)
+    for index, line in enumerate(lines):
+        if total <= SUMMARY_MAX_CHARS:
+            break
+        if line.startswith("  답: ") and len(line) > SUMMARY_OLD_ANSWER_CHARS + 5:
+            short = "  답: " + _one_line(line[5:], SUMMARY_OLD_ANSWER_CHARS)
+            total -= len(line) - len(short)
+            lines[index] = short
+    return lines
 
 
 def extract_trace(messages: list) -> list[dict]:
@@ -254,10 +304,39 @@ def question_for_judge(question: str, earlier: list) -> str:
     "그 선수 최근 소식은?"처럼 앞선 질문에 기대는 질문은 그것만으로는 무엇을 묻는지 알 수 없습니다.
     그래서 앞선 대화가 있으면 바로 앞 질문을 함께 넘깁니다.
     """
-    asked = [_text(m.content) for m in earlier if getattr(m, "type", "") == "human" and not _is_summary(m)]
+    asked = [i for i, m in enumerate(earlier) if getattr(m, "type", "") == "human" and not _is_summary(m)]
     if not asked:
+        # 앞선 대화가 요약으로 바뀌어 있으면 요약이라도 넘깁니다.
+        summaries = [_text(m.content) for m in earlier if _is_summary(m)]
+        if summaries:
+            return f"앞선 대화 요약: {summaries[-1][:JUDGE_SUMMARY_CHARS]}\n이번 질문: {question}"
         return question
-    return f"앞선 질문: {asked[-1]}\n이번 질문: {question}"
+    lines = [f"앞선 질문: {_text(earlier[asked[-1]].content)}"]
+    # "그거 어디서 살 수 있어?"의 "그거"는 앞 질문이 아니라 앞 답에 나옵니다. 그래서 앞 답의 앞부분도 넘깁니다.
+    answers = [_text(m.content) for m in earlier[asked[-1] + 1:] if getattr(m, "type", "") == "ai" and _text(m.content).strip()]
+    if answers:
+        lines.append(f"앞선 답: {answers[-1].strip()[:JUDGE_ANSWER_CHARS]}")
+    lines.append(f"이번 질문: {question}")
+    return "\n".join(lines)
+
+
+# 근거 판정에 넘기는 앞선 답과 요약의 길이. 가리키는 말이 무엇인지 알 만큼만 넘깁니다.
+JUDGE_ANSWER_CHARS = 200
+JUDGE_SUMMARY_CHARS = 400
+
+
+def history_before(agent, config: dict | None) -> list:
+    """이번 질문을 넣기 전에 그 대화에 쌓여 있던 글을 돌려줍니다. 없거나 읽지 못하면 빈 목록입니다.
+
+    질문 하나에 도구를 여러 번 부르면 대화가 길어져, 답하는 도중에 앞선 대화가 요약으로 바뀔 수 있습니다.
+    그러면 에이전트가 돌려준 기록에는 앞 질문이 남아 있지 않으므로, 질문을 넣기 전에 미리 읽어 둡니다.
+    """
+    if config is None or not hasattr(agent, "get_state"):
+        return []
+    try:
+        return list((agent.get_state(config).values or {}).get("messages", []))
+    except Exception:
+        return []
 
 
 def _replace_last_answer(agent, config: dict, last_message, text: str) -> None:
@@ -336,10 +415,13 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
     collector.contexts.clear()
     payload = {"messages": [{"role": "user", "content": question}]}
     config, forget_after = _thread_config(agent, session_id)
+    before = history_before(agent, config) if session_id else []
     try:
         result = _run_agent(agent, payload, config, on_progress)
         # 대화를 기억하는 에이전트는 앞선 대화까지 돌려줍니다. 이번 질문부터의 기록만 답과 trace 에 씁니다.
         earlier, messages = split_turn(result["messages"])
+        # 근거 판정에는 질문을 넣기 전의 대화를 넘깁니다. 답하는 도중에 앞선 대화가 요약으로 바뀌어도 앞 질문이 남습니다.
+        told = before or earlier
         answer = mask_output(_text(messages[-1].content))
         contexts = [{"doc_id": c["doc_id"], "text": c["text"]} for c in collector.contexts]
         tool_trace = extract_trace(messages)
@@ -348,7 +430,7 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
 
         # 3) 근거 판정. 찾아온 글로 답할 수 있는지를 에이전트의 가늠에 맡기지 않고 따로 판정합니다.
         if needs_grounding_check([step["step"] for step in tool_trace]):
-            verdict = (judge or judge_grounding)(question_for_judge(question, earlier), contexts)
+            verdict = (judge or judge_grounding)(question_for_judge(question, told), contexts)
             if not verdict.answerable:
                 # 4) 답할 수 없으면 에이전트가 쓴 답을 버리고 정해 둔 문구로 끝냅니다. 근거가 된 글이 없으므로 contexts 도 비웁니다.
                 #    어디를 찾아봤고 무엇이 빠졌는지는 trace 에만 남깁니다.
@@ -365,7 +447,7 @@ def run_query(question: str, agent=None, collector: ContextCollector | None = No
             # 앞선 근거 글로 이번 질문에 답할 수 있으면 그 글을 근거로 다시 내보냅니다.
             # 거절이나 되묻기처럼 근거 글과 상관없는 답이면 판정이 "답할 수 없음"이라 아무것도 붙이지 않습니다.
             remembered = load_contexts(getattr(agent, "checkpointer", None), session_id)
-            if remembered and (judge or judge_grounding)(question_for_judge(question, earlier), remembered).answerable:
+            if remembered and (judge or judge_grounding)(question_for_judge(question, told), remembered).answerable:
                 contexts = remembered
                 trace.append({"step": GROUNDING_STEP, "input": question, "output": "앞선 근거 글로 답할 수 있음"})
 

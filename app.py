@@ -135,12 +135,24 @@ def _make_answer_fn() -> AnswerFn:
 
     from src.agent import build_agent, run_query
     from src.memory import open_checkpointer
+    from src.tracing import as_one_trace, setup_langsmith, write_trace
+
+    # LangSmith 키가 .env 에 있으면 LangSmith 에도 실행 기록을 남깁니다. 없으면 파일에만 남깁니다.
+    langsmith_on = setup_langsmith()
+    logger.info("LangSmith 실행 기록: %s", "켜짐" if langsmith_on else "꺼짐 (LANGSMITH_API_KEY 없음)")
 
     # 대화 기억 저장소를 달아 에이전트를 만듭니다. 대화 번호가 온 질문만 기억에 남습니다.
     agent, collector = build_agent(checkpointer=open_checkpointer())
-    return lambda question, session_id=None, on_progress=None: run_query(
-        question, agent, collector, session_id=session_id, on_progress=on_progress
-    )
+
+    def answer(question: str, session_id: str | None = None, on_progress=None) -> dict:
+        started = time.monotonic()
+        result = run_query(question, agent, collector, session_id=session_id, on_progress=on_progress)
+        # 질문마다 거친 단계와 걸린 시간을 trace_log.jsonl 에 한 줄로 남깁니다.
+        write_trace(question, result, time.monotonic() - started, session_id)
+        return result
+
+    # LangSmith 가 켜져 있으면 질문 하나의 모든 단계를 기록 한 줄로 묶습니다.
+    return as_one_trace(answer, langsmith_on)
 
 
 # ---------- 앱 조립 ----------

@@ -105,6 +105,13 @@ def open_index(embeddings=None):
     )
 
 
+# 가장 가까운 글보다 이만큼 넘게 먼 글은 검색 결과에서 뺍니다. None 이면 빼지 않습니다.
+# 지금은 빼지 않습니다(2026-12-11 실험). 폭 0.3 으로 자르면 검색 결과 가운데 쓸모 있는 글의 비율은 0.47 에서 0.74 로
+# 올랐지만, RAGAS 의 context_precision 은 오르지 않았습니다(켰을 때 0.75, 껐을 때 0.69~0.82).
+# 그리고 "서울에서 예약할 수 있는 테니스장"처럼 여러 곳을 예로 드는 질문에서 요금이 적힌 글이 빠져 평가 한 문항이 실패했습니다.
+# 환경 변수 TENNIS_SEARCH_GAP 에 값을 넣으면 켜 볼 수 있습니다.
+SEARCH_GAP: float | None = None
+
 # 색인을 고친 프로세스가 "고쳤다"고 남기는 표시 파일. 색인을 열어 둔 서버가 이것을 보고 색인을 다시 엽니다.
 STAMP_FILE = "index_updated.txt"
 
@@ -244,7 +251,25 @@ def matches_filters(meta: dict, wanted: list[str]) -> bool:
     return all(_norm(w) in haystack or _norm(w).rstrip("구시") in haystack for w in wanted)
 
 
-def search(store, category: str, query: str, filters: list[str] | None = None, k: int = 6) -> list[dict]:
+def _default_gap() -> float | None:
+    """거리로 걸러 내는 폭의 기본값. 환경 변수 TENNIS_SEARCH_GAP 로 바꿔 볼 수 있습니다."""
+    value = os.environ.get("TENNIS_SEARCH_GAP", "").strip()
+    return float(value) if value else SEARCH_GAP
+
+
+def trim_by_gap(items: list[tuple[int, dict]], gap: float | None, keep: int = 1) -> list[dict]:
+    """가장 가까운 글보다 거리가 gap 넘게 먼 글을 뺍니다. 제목에 검색어가 있는 글과 앞의 keep 건은 남깁니다.
+
+    items 는 (제목에 든 검색어 수, 글)의 목록이고 이미 보여 줄 순서로 늘어서 있습니다.
+    """
+    if gap is None or not items:
+        return [item for _, item in items]
+    best = min(item["score"] for _, item in items)
+    return [item for position, (name_hits, item) in enumerate(items)
+            if position < keep or name_hits > 0 or item["score"] <= best + gap]
+
+
+def search(store, category: str, query: str, filters: list[str] | None = None, k: int = 6, gap: float | None = -1.0) -> list[dict]:
     """분야 안에서 질문과 비슷한 항목을 찾습니다.
 
     조건이 있으면 조건에 맞는 글을 먼저 골라내고, 그 글들 안에서만 비슷한 글을 찾습니다.
@@ -307,7 +332,9 @@ def search(store, category: str, query: str, filters: list[str] | None = None, k
             )
         )
     scored.sort(key=lambda pair: pair[0])
-    return [item for _, item in scored[:k]]
+    # gap 을 따로 주지 않으면 기본값을 씁니다(-1 은 "주지 않음" 표시).
+    gap = _default_gap() if gap == -1.0 else gap
+    return trim_by_gap([(-key[0], item) for key, item in scored[:k]], gap)
 
 
 if __name__ == "__main__":

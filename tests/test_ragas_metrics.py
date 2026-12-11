@@ -15,6 +15,24 @@ class CoverageScoreTest(unittest.TestCase):
         self.assertIsNone(run_ragas.coverage_score([]))
 
 
+class CoreReferenceTest(unittest.TestCase):
+    def test_example_lines_are_left_out(self):
+        reference = "서울에는 테니스장이 많아 몇 곳을 예로 든다.\n예: 장충테니스장은 하드 코트이다.\n예: 응봉공원 테니스장은 인조잔디이다.\n예약은 서울시 공공서비스예약에서 한다."
+        self.assertEqual(run_ragas.core_reference(reference), "서울에는 테니스장이 많아 몇 곳을 예로 든다.\n예약은 서울시 공공서비스예약에서 한다.")
+
+    def test_reference_with_only_examples_has_no_core(self):
+        self.assertEqual(run_ragas.core_reference("예: 채널 하나\n예: 채널 둘"), "")
+
+    def test_reference_without_marks_is_unchanged(self):
+        self.assertEqual(run_ragas.core_reference("정현 선수의 키는 188cm이다."), "정현 선수의 키는 188cm이다.")
+
+    def test_reference_file_marks_examples_for_many_match_questions(self):
+        cases = {c["id"]: c["reference"] for c in run_ragas.load_cases()}
+        for case_id in ("5", "6", "8"):
+            self.assertIn("예: ", cases[case_id], case_id)
+        self.assertNotIn("예: ", cases["1"])
+
+
 class MetricKeyTest(unittest.TestCase):
     def test_settings_added_to_the_name_are_dropped(self):
         self.assertEqual(run_ragas.metric_key("reference_coverage(mode=f1)"), "reference_coverage")

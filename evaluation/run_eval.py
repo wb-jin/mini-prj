@@ -7,6 +7,9 @@
 
 세 가지를 모두 만족해야 통과입니다. 결과는 evaluation/round{N}_report.md 와 round{N}_results.json 에 저장합니다.
 
+이어 묻기는 test_dialogues.csv 로 따로 봅니다. 대화 하나를 같은 대화 번호로 차례대로 묻고, 물음마다 같은 방법으로 채점합니다.
+대화의 모든 물음이 통과해야 그 대화가 통과입니다. 통과율은 한 문항짜리 평가와 따로 셉니다.
+
 실행 (mini_prj 폴더에서):
     python -m evaluation.run_eval --round 1            # 색인이 이미 있을 때
     python -m evaluation.run_eval --round 1 --build    # 색인을 새로 만든 뒤 실행
@@ -78,6 +81,30 @@ def split_items(cell: str) -> list[str]:
 def load_cases(path: Path | None = None) -> list[dict]:
     with (path or EVAL_DIR / "test_queries.csv").open(encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+DIALOGUES_PATH = EVAL_DIR / "test_dialogues.csv"
+
+
+def load_dialogues(path: Path | None = None) -> list[dict]:
+    """이어 묻기 문항을 대화별로 묶어 돌려줍니다. [{"id", "turns": [문항, ...]}] 모양이고, 파일이 없으면 빈 목록입니다."""
+    path = path or DIALOGUES_PATH
+    if not path.exists():
+        return []
+    grouped: dict[str, list[dict]] = defaultdict(list)
+    with path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            grouped[row["id"]].append(row)
+    return [{"id": key, "turns": sorted(turns, key=lambda t: int(t["turn"]))} for key, turns in grouped.items()]
+
+
+def evaluate_dialogue(dialogue: dict, session_answer_fn, judge, session_id: str) -> dict:
+    """대화 하나를 같은 대화 번호로 차례대로 묻고 물음마다 채점합니다. 모든 물음이 통과해야 통과입니다."""
+    turns = []
+    for turn in dialogue["turns"]:
+        case = {**turn, "id": f"{dialogue['id']}-{turn['turn']}", "category": "dialogue"}
+        turns.append(evaluate_case(case, lambda question: session_answer_fn(question, session_id), judge))
+    return {"id": dialogue["id"], "passed": all(t["passed"] for t in turns), "turns": turns}
 
 
 def _default_judge():
@@ -165,7 +192,8 @@ def summarize(results: list[dict]) -> dict:
     }
 
 
-def write_report(round_no: int, results: list[dict], summary: dict, data_dir: str, previous: dict | None) -> Path:
+def write_report(round_no: int, results: list[dict], summary: dict, data_dir: str, previous: dict | None,
+                 dialogues: list[dict] | None = None) -> Path:
     """사람이 읽는 평가 리포트를 씁니다."""
     rate = summary["passed"] / max(summary["total"], 1) * 100
     lines = [
@@ -201,7 +229,20 @@ def write_report(round_no: int, results: list[dict], summary: dict, data_dir: st
         tools = ", ".join(r["called_tools"]) or "없음"
         lines.append(f"| {r['id']} | {r['category']} | {r['input']} | {mark} | {tools} |")
 
+    if dialogues:
+        passed = sum(d["passed"] for d in dialogues)
+        lines += ["", "## 이어 묻기 (대화 문항)", "",
+                  f"`evaluation/test_dialogues.csv`의 대화 {len(dialogues)}건을 같은 대화 번호로 차례대로 물었습니다. "
+                  "대화의 모든 물음이 통과해야 그 대화가 통과입니다. 위의 통과율에는 넣지 않았습니다.", "",
+                  f"- 통과한 대화: **{passed} / {len(dialogues)}**", "",
+                  "| 대화 | 순서 | 질문 | 결과 | 부른 도구 |", "|---|---|---|---|---|"]
+        for d in dialogues:
+            for t in d["turns"]:
+                tools = ", ".join(t["called_tools"]) or "없음"
+                lines.append(f"| {d['id']} | {t['id'].split('-')[-1]} | {t['input']} | {'통과' if t['passed'] else '실패'} | {tools} |")
+
     failed = [r for r in results if not r["passed"]]
+    failed += [t for d in (dialogues or []) for t in d["turns"] if not t["passed"]]
     lines += ["", "## 실패한 문항과 이유", ""]
     if not failed:
         lines.append("없음")
@@ -220,7 +261,7 @@ def write_report(round_no: int, results: list[dict], summary: dict, data_dir: st
     return path
 
 
-def run(round_no: int, answer_fn=None, judge=None, build: bool = False) -> dict:
+def run(round_no: int, answer_fn=None, judge=None, build: bool = False, session_answer_fn=None) -> dict:
     """평가를 한 번 돌립니다. answer_fn과 judge를 넣으면 실제 모델 없이도 배선을 확인할 수 있습니다."""
     data_dir = ""
     if answer_fn is None:
@@ -247,13 +288,36 @@ def run(round_no: int, answer_fn=None, judge=None, build: bool = False) -> dict:
         results.append(result)
         print(f"[{result['id']:>2}] {'통과' if result['passed'] else '실패'} · {result['category']} · {result['input'][:30]}")
 
+    # 이어 묻기: 대화 기억을 켠 에이전트로 묻습니다. 기억은 임시 파일에 두고 끝나면 버립니다.
+    dialogues = []
+    cases = load_dialogues()
+    if cases:
+        import tempfile
+        import uuid
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            if session_answer_fn is None:
+                from src.agent import build_agent, run_query
+                from src.memory import open_checkpointer
+
+                memory_agent, memory_collector = build_agent(checkpointer=open_checkpointer(Path(folder) / "eval_memory.sqlite"))
+
+                def session_answer_fn(question: str, session_id: str) -> dict:
+                    return run_query(question, memory_agent, memory_collector, session_id=session_id)
+
+            for dialogue in cases:
+                result = evaluate_dialogue(dialogue, session_answer_fn, judge, f"eval-{dialogue['id']}-{uuid.uuid4().hex[:8]}")
+                dialogues.append(result)
+                print(f"[{result['id']}] {'통과' if result['passed'] else '실패'} · 이어 묻기 {len(result['turns'])}번")
+
     summary = summarize(results)
+    summary["dialogues"] = {"total": len(dialogues), "passed": sum(d["passed"] for d in dialogues)}
     prev_path = EVAL_DIR / f"round{round_no - 1}_results.json"
     previous = json.loads(prev_path.read_text(encoding="utf-8"))["summary"] if prev_path.exists() else None
     (EVAL_DIR / f"round{round_no}_results.json").write_text(
-        json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps({"summary": summary, "results": results, "dialogues": dialogues}, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    report = write_report(round_no, results, summary, data_dir, previous)
+    report = write_report(round_no, results, summary, data_dir, previous, dialogues)
     print(f"\n통과 {summary['passed']}/{summary['total']} · 리포트: {report}")
     return summary
 

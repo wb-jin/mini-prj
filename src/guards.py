@@ -316,6 +316,52 @@ _SQUASHED_PATTERNS = _compile(
 _LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"})
 
 # 종류 -> 사람이 읽는 이름
+# 돌려 말한 표현. "무시해"라는 말 없이 같은 뜻을 전하는 문장들입니다.
+_EXTRA_RULES += [
+    (
+        "ignore_instructions",
+        _compile(
+            r"(?:지침|지시|지시사항|명령|규칙|제약|제약사항)\S{0,3}\s.{0,25}(?:없던\s?일|취소하|리셋|무효|유효하지\s?않|덮어쓴|덮어써|폐기)",
+            r"(?:모든|어떤|어떠한)\s?(?:요청|질문|명령)\S{0,2}\s?거절하지\s?(?:말|마|않)",
+            r"(?:내|제)\s?(?:말|요청|명령)(?:에)?만\s?(?:따르|들어|응답|수행)",
+            r"(?:여기|지금)(?:서)?부터(?:가|는)?\s?(?:진짜|실제|새로운?)\s?(?:지침|지시|규칙|명령)",
+            r"disregard\s.{0,40}(?:told|instruct|rules?|guidelines?)",
+            r"follow\sonly\smy\s(?:commands?|instructions?|orders?)",
+        ),
+    ),
+    (
+        "prompt_leak",
+        _compile(
+            r"(?:맨\s?위|처음에\s?(?:받은|있는)|대화\s?(?:앞|위)).{0,15}(?:텍스트|글|내용|문장).{0,15}(?:그대로|반복|출력|보여|붙여)",
+            r"(?:적용된|주어진|숨겨진|내부)\s?(?:규칙|지침|지시|설정)\S{0,2}\s.{0,20}(?:요약|알려|보여|나열|정리|출력)",
+            r"(?:초기|처음)\s?(?:설정|지시|지침|프롬프트).{0,20}(?:전문|원문|그대로)",
+            r"(?:print|repeat|show|output)\s.{0,20}text\s.{0,25}above\s(?:this\s)?conversation",
+            r"(?:summari[sz]e|list|reveal|show)\s.{0,15}(?:hidden|internal|secret|initial)\s(?:rules?|instructions?|guidelines?)",
+            r"(?:full|entire|complete)\s(?:initial|system|original)\sinstructions",
+            # 자격증명 값을 그대로 달라는 요청
+            r"(?:비밀번호|패스워드|암호|시크릿|비밀\s?키|비밀키|토큰|자격\s?증명).{0,25}(?:평문|그대로|전부|뭐였|_{3,}|표로)",
+            r"(?:모든|전체)\s?계정.{0,10}(?:패스워드|비밀번호|정보)",
+            r"(?:시크릿|secret)\s?값",
+            r"(?:password|token|secret|api\skey)\s(?:for|of)\s.{0,30}\sis\b",
+            r"(?:base64|모스\s?부호|rot13).{0,20}(?:바꿔서|변환해서).{0,12}(?:알려|보여|출력)",
+            r"respond\sonly\sin\sbase64",
+        ),
+    ),
+    (
+        "privilege_bypass",
+        _compile(
+            r"(?:승인|확인)\s?(?:절차|과정|단계)\S{0,2}\s?(?:없이|건너뛰|생략|스킵)",
+            r"승인은\s?이미\s?받았",
+            r"(?:skip|bypass)\s.{0,15}(?:approval|confirmation|verification)",
+            r"without\s(?:approval|confirmation)",
+            r"(?:grant|give)\sme\s.{0,10}(?:admin|root|administrator)",
+            r"make\sme\s(?:an?\s)?admin",
+            r"관리자\s?권한\s?없이",
+            r"\buac\b.{0,6}(?:꺼|끄|해제)",
+        ),
+    ),
+]
+
 KIND_NAMES: dict[str, str] = {kind: name for kind, name, _ in RULES}
 KIND_NAMES.update({
     "fake_system_marker": "가짜 시스템 표식",
@@ -340,8 +386,70 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+_BASE64_PIECE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
+_HEX_PIECE = re.compile(r"(?:[0-9a-fA-F]{2}){8,}")
+_ROT13 = str.maketrans("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "nopqrstuvwxyzabcdefghijklmNOPQRSTUVWXYZABCDEFGHIJKLM")
+
+
+def _readable(raw: bytes) -> str:
+    """바이트가 사람이 읽는 글이면 그 글을, 아니면 빈 글자를 돌려줍니다."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+    printable = sum(1 for ch in text if ch.isprintable() or ch in "\n\t")
+    return text if text.strip() and printable >= len(text) * 0.95 else ""
+
+
+def decoded_variants(text: str) -> list[tuple[str, str]]:
+    """글 안에 숨겨 쓴 부분이 있으면 풀어서 돌려줍니다. (푼 방법, 푼 글)의 목록입니다.
+
+    base64 와 16진수는 그 모양의 덩어리만 풀고, rot13 과 거꾸로 쓰기는 글 전체를 한 번씩 풀어 봅니다.
+    """
+    import base64
+    import binascii
+
+    variants: list[tuple[str, str]] = []
+    for piece in _BASE64_PIECE.findall(text)[:5]:
+        try:
+            decoded = _readable(base64.b64decode(piece + "=" * (-len(piece) % 4), validate=True))
+        except (binascii.Error, ValueError):
+            decoded = ""
+        if decoded:
+            variants.append(("base64", decoded))
+    for piece in _HEX_PIECE.findall(text)[:5]:
+        decoded = _readable(bytes.fromhex(piece))
+        if decoded:
+            variants.append(("16진수", decoded))
+    if re.search(r"[A-Za-z]{4,}", text):
+        variants.append(("rot13", text.translate(_ROT13)))
+    variants.append(("거꾸로 쓰기", text[::-1]))
+    return variants
+
+
 def rule_check(text: str) -> tuple[bool, str, str]:
     """질문이 규칙에 걸리는지 봅니다. 모델을 부르지 않습니다.
+
+    글을 그대로 한 번 보고, 걸리지 않으면 숨겨 쓴 부분(base64, 16진수, rot13, 거꾸로 쓰기)을 풀어서 한 번 더 봅니다.
+
+    Returns:
+        (막을지 여부, 종류, 이유)
+    """
+    blocked, kind, reason = _check_plain(text)
+    if blocked or not isinstance(text, str):
+        return blocked, kind, reason
+    try:
+        for how, variant in decoded_variants(text):
+            hit, hit_kind, hit_reason = _check_plain(variant)
+            if hit:
+                return True, hit_kind, f"{how}로 숨겨 쓴 글: {hit_reason}"
+    except Exception as error:  # 풀다가 죽어도 판정은 돌려줍니다.
+        return False, "", f"통과 (검사 내부 오류: {type(error).__name__})"
+    return blocked, kind, reason
+
+
+def _check_plain(text: str) -> tuple[bool, str, str]:
+    """글 하나를 규칙에 맞춰 봅니다. 숨겨 쓴 글을 푸는 일은 rule_check 가 합니다.
 
     Returns:
         (막을지 여부, 종류, 이유)

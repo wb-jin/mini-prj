@@ -29,7 +29,7 @@ SYSTEM_TEXT = """너는 검색으로 찾아온 글이 사용자의 질문에 답
 - 질문이 두 가지를 이어서 묻는 경우(예: 선수가 쓰는 라켓과 그것을 살 수 있는 곳)에는 그중 하나라도 글에 있으면 true 로 보고, 글에 없는 쪽을 missing 에 적는다.
 - 누가 이길지나 경기 전망을 묻는 질문은 예측이 글에 없어도 된다. 답은 예측하지 않고 기록만 전하기 때문이다. 관련 전적, 순위, 경기 결과, 일정 같은 기록이 글에 하나라도 있으면 true 로 보고 missing 에 "전망"이라고 적는다. 다음 경기의 일정이나 상대가 글에 없어도, 그 팀이나 선수의 지난 경기 기록이 있으면 true 다. 관련 기록이 하나도 없을 때만 false 다.
 - 최근 뉴스 글에는 기사 제목, 게시 시각, 매체, 링크만 있다. 최근 소식이나 뉴스를 알려 달라는 질문은 묻는 대상과 관련된 기사 제목이 있으면 true 다. 기사 본문이 없다는 이유로 false 로 하지 않는다. 제목에 없는 구체적인 내용(점수, 경기 내용 등)을 묻는 질문이면 false 다.
-- 질문에 "앞선 질문"이 함께 적혀 있으면, "그 선수", "거기" 같은 말이 무엇을 가리키는지 알아내는 데만 쓴다. 판정은 "이번 질문"에 대해서만 한다.
+- 질문에 "앞선 질문", "앞선 답", "앞선 대화 요약"이 함께 적혀 있으면, "그 선수", "거기", "그거" 같은 말이 무엇을 가리키는지 알아내는 데만 쓴다. 판정은 "이번 질문"에 대해서만 하고, 앞선 답에 적힌 내용은 근거로 삼지 않는다. 근거는 [찾아온 글]뿐이다.
 - 글에 적힌 것만 본다. 네가 알고 있는 지식은 쓰지 않는다.
 
 [적는 방법]
@@ -52,6 +52,12 @@ class GroundingVerdict(BaseModel):
 
 
 def _default_llm():
+    from .models import GROUNDING_MODEL_ID, chat_model
+
+    return chat_model(GROUNDING_MODEL_ID)
+
+
+def _fallback_llm():
     from .models import chat_model
 
     return chat_model()
@@ -80,14 +86,22 @@ def judge_grounding(question: str, contexts: list[dict], llm=None) -> GroundingV
     Args:
         question: 사용자 질문
         contexts: 찾아온 글 목록. [{"doc_id", "text"}]
-        llm: 판정에 쓸 모델. 주지 않으면 Bedrock 의 Claude Sonnet 4.5 를 만듭니다.
+        llm: 판정에 쓸 모델. 주지 않으면 근거 판정용 모델(Claude Haiku 4.5)을 만듭니다.
+             그 모델을 쓸 수 없으면(계정에 사용 권한이 없는 경우 등) 답을 쓰는 모델로 한 번 더 판정합니다.
     """
     # 찾아온 글이 없다는 것은 코드로 알 수 있으므로 모델을 부르지 않습니다.
     if not contexts or not any((c.get("text") or "").strip() for c in contexts):
         return GroundingVerdict(answerable=False, missing="찾아온 글이 없음", reason="도구가 찾아온 글이 한 건도 없습니다.")
 
+    payload = {"question": question, "contexts": format_contexts(contexts)}
     try:
-        return build_chain(llm).invoke({"question": question, "contexts": format_contexts(contexts)})
+        return build_chain(llm).invoke(payload)
     except Exception as error:
+        if llm is None:
+            # 근거 판정용 모델이 안 되면 답을 쓰는 모델로 한 번 더 해 봅니다.
+            try:
+                return build_chain(_fallback_llm()).invoke(payload)
+            except Exception as second:
+                error = second
         # 판정이 고장 나도 챗봇이 답을 못 하게 되지는 않게, 답할 수 있는 것으로 보고 넘어갑니다.
         return GroundingVerdict(answerable=True, missing="", reason=f"판정 실패로 그대로 진행합니다: {type(error).__name__}")

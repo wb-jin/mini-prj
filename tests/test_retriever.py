@@ -94,7 +94,7 @@ class NoFilterTest(unittest.TestCase):
     def test_without_conditions_closest_docs_come_first(self):
         docs = [doc("멀다", "", 0.9), doc("가깝다", "", 0.1), doc("중간", "", 0.5)]
         store = FakeStore(docs)
-        hits = search(store, "news", "소식")
+        hits = search(store, "news", "소식", gap=None)
         self.assertEqual([h["doc_id"] for h in hits], ["가깝다", "중간", "멀다"])
         self.assertEqual(store.queries[0]["filter"], {"category": "news"})
         self.assertTrue(all(h["matched"] for h in hits))
@@ -193,6 +193,44 @@ class RefreshNewsIndexTest(unittest.TestCase):
         store = self.Store({"news": ["news/어제#가"]})
         self.assertEqual(retriever.refresh_news_index(store=store, items=[self.item("news/어제#가")]), (0, 0))
         self.assertEqual((store.added, store.deleted), ([], []))
+
+
+class TrimByGapTest(unittest.TestCase):
+    """가장 가까운 글보다 훨씬 먼 글은 검색 결과에서 뺍니다."""
+
+    @staticmethod
+    def items(*pairs):
+        return [(name_hits, {"title": f"글{n}", "score": score}) for n, (name_hits, score) in enumerate(pairs)]
+
+    def titles(self, items, gap):
+        return [item["title"] for item in retriever.trim_by_gap(items, gap)]
+
+    def test_far_items_are_dropped(self):
+        items = self.items((1, 0.84), (0, 1.55), (0, 1.60), (0, 1.70))
+        self.assertEqual(self.titles(items, 0.3), ["글0"])
+
+    def test_items_within_the_gap_are_kept(self):
+        items = self.items((0, 1.00), (0, 1.20), (0, 1.29), (0, 1.31))
+        self.assertEqual(self.titles(items, 0.3), ["글0", "글1", "글2"])
+
+    def test_items_whose_title_has_the_search_word_are_kept(self):
+        items = self.items((1, 0.90), (0, 1.50), (1, 1.60))
+        self.assertEqual(self.titles(items, 0.3), ["글0", "글2"])
+
+    def test_first_item_is_always_kept(self):
+        # 이름이 맞아 맨 앞에 온 글이 거리로는 더 멀어도 뺄 수 없습니다.
+        items = self.items((0, 1.50), (0, 1.00))
+        self.assertEqual(self.titles(items, 0.3), ["글0", "글1"])
+        self.assertEqual(self.titles(self.items((0, 1.0)), 0.3), ["글0"])
+
+    def test_nothing_is_dropped_without_a_gap(self):
+        items = self.items((0, 0.5), (0, 1.9))
+        self.assertEqual(self.titles(items, None), ["글0", "글1"])
+        self.assertEqual(retriever.trim_by_gap([], 0.3), [])
+
+    def test_trimming_is_off_by_default(self):
+        # 실험해 보니 평가가 나아지지 않아 꺼 두었습니다.
+        self.assertIsNone(retriever.SEARCH_GAP)
 
 
 if __name__ == "__main__":

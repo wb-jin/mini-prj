@@ -5,7 +5,7 @@
 ## 작업 규칙
 
 - 무엇을 만드는지는 `SERVICE.md`가 기준입니다. 애매하면 추측하지 않고 물어봅니다.
-- 스택은 Python, LangGraph, Bedrock입니다. 지금 쓰는 모델은 Claude Sonnet 4.5(`us.anthropic.claude-sonnet-4-5-20250929-v1:0`)입니다. 필요하면 모델을 바꾸거나 여러 모델을 상황에 맞게 바꿔 써서 작업이 끊기지 않게 합니다.
+- 스택은 Python, LangGraph, Bedrock입니다. 지금 쓰는 모델은 Claude Sonnet 4.5(`us.anthropic.claude-sonnet-4-5-20250929-v1:0`)이고, 근거 판정만 Claude Haiku 4.5(`us.anthropic.claude-haiku-4-5-20251001-v1:0`)를 씁니다(`src/models.py`). 필요하면 모델을 바꾸거나 여러 모델을 상황에 맞게 바꿔 써서 작업이 끊기지 않게 합니다.
 - 괜찮은 본보기 코드를 GitHub에서 찾아 참고하거나 `ref/` 폴더의 코드를 참고합니다. 사용자의 허락 없이 새 프레임워크나 라이브러리를 들이지 않습니다.
 - 한 번에 `TASKS.md`의 작업 하나만 합니다.
 - 계산과 규칙 판정은 모델이 아니라 파이썬 코드로 합니다. 필요할 때만 모델 판정을 덧붙입니다.
@@ -45,6 +45,7 @@ mini_prj/
 ├── ref/                    구조를 참고할 Day 7 실습 코드. 저장소에 올리지 않음
 ├── app.py                  질문을 받는 서버. POST /query, GET /health, GET /(채팅 화면), POST /query/stream, GET /map, GET /news/latest
 ├── run.sh                  서버를 띄우는 실행 스크립트
+├── Dockerfile              깨끗한 환경에서 서버를 띄움 (빌드는 확인하지 못함)
 ├── web/chat.html           채팅 화면. 파일 하나이고 POST /query 를 부름
 ├── src/
 │   ├── loader.py           마크다운을 항목 단위로 쪼갬. 파일 → 분야 규칙(FILE_RULES)이 여기 있음
@@ -52,10 +53,11 @@ mini_prj/
 │   ├── tools.py            도구 9개
 │   ├── cost.py             가격표로 비용 계산
 │   ├── collect.py          매일 수집. 뉴스를 게시 날짜별 파일로 data/news/ 에 적음
-│   ├── guards.py           입력 검사. 규칙 검사(Day 5 과제의 규칙표 포함), 수상한 글만 하는 모델 검사, 개인정보 가리기
+│   ├── guards.py           입력 검사. 규칙 검사(Day 5 과제의 규칙표 포함, 숨겨 쓴 글은 풀어서 다시 검사), 수상한 글만 하는 모델 검사, 개인정보 가리기
 │   ├── grounding.py        근거 판정. 찾아온 글로 답할 수 있는지를 구조화 출력으로 받음
 │   ├── memory.py           대화 기억 저장소(SqliteSaver). checkpoints.sqlite 에 적음. 저장소에 올리지 않음
 │   ├── models.py           Bedrock 모델을 만드는 곳. 다시 시도 횟수와 응답 대기 시간이 여기 있음
+│   ├── tracing.py          실행 기록. 질문마다 trace_log.jsonl 에 한 줄, LangSmith 키가 있으면 LangSmith 에도 남김
 │   └── agent.py            에이전트, 지시문, run_query
 ├── data/
 │   ├── posts/              검토가 끝난 글. 에이전트가 읽음
@@ -65,6 +67,7 @@ mini_prj/
 ├── tests/                  규칙 코드 시험. 모델을 부르지 않고 몇 초 안에 끝남
 └── evaluation/
     ├── test_queries.csv    인-아웃 세트 (채점 대상)
+    ├── test_dialogues.csv  이어 묻기 문항. 대화 하나를 같은 대화 번호로 차례대로 물음
     ├── run_eval.py         평가 실행과 리포트 작성
     ├── run_ragas.py        RAGAS 지표 5종 계산 (되짚은 질문은 한국어로 만들게 함)
     └── smoke_test.py       질문 몇 개를 돌려 보는 간이 시험
@@ -152,7 +155,7 @@ curl -X POST http://127.0.0.1:8000/query -H "Content-Type: application/json" -d 
 
 `trace`에는 `input_guard` → 도구 단계들 → `grounding_check` 순서로 남습니다.
 
-대화 번호(`session_id`)가 오면 2번에서 같은 번호로 주고받은 질문과 답을 함께 봅니다(`src/memory.py`의 SqliteSaver). 대화 번호가 없으면 질문마다 따로 처리하고 기억에 남기지 않습니다. `trace`와 `contexts`는 이번 질문 것만 나가고, 근거 판정에는 바로 앞 질문을 함께 넘깁니다. 근거 판정이 버린 답은 기억에도 정해 둔 문구로 바꿔 적습니다. 도구를 다시 부르지 않고 앞에서 찾아 둔 글로 답했으면, 그 글로 답할 수 있는지 판정한 뒤 `contexts`에 다시 내보냅니다(근거 글은 `checkpoints.sqlite`의 `session_contexts` 표에 대화 번호별로 적어 둠). 주고받은 글이 어림 8,000토큰을 넘으면 오래된 부분을 요약 하나로 바꾸고 최근 글 여덟 개는 그대로 둡니다(`src/agent.py`의 `SUMMARY_TRIGGER_TOKENS`, `SUMMARY_KEEP_MESSAGES`).
+대화 번호(`session_id`)가 오면 2번에서 같은 번호로 주고받은 질문과 답을 함께 봅니다(`src/memory.py`의 SqliteSaver). 근거 판정에는 질문을 넣기 전에 읽어 둔 앞 질문과 앞 답의 앞부분을 함께 넘깁니다(`history_before`, `question_for_judge`). 답하는 도중에 앞 대화가 요약으로 바뀌어도 "그거", "거기"가 무엇인지 알 수 있게 하기 위해서입니다. 대화 번호가 없으면 질문마다 따로 처리하고 기억에 남기지 않습니다. `trace`와 `contexts`는 이번 질문 것만 나가고, 근거 판정에는 바로 앞 질문을 함께 넘깁니다. 근거 판정이 버린 답은 기억에도 정해 둔 문구로 바꿔 적습니다. 도구를 다시 부르지 않고 앞에서 찾아 둔 글로 답했으면, 그 글로 답할 수 있는지 판정한 뒤 `contexts`에 다시 내보냅니다(근거 글은 `checkpoints.sqlite`의 `session_contexts` 표에 대화 번호별로 적어 둠). 주고받은 글이 30,000토큰을 넘으면 오래된 부분을 요약 하나로 바꾸고 최근 글 여덟 개는 그대로 둡니다(`src/agent.py`의 `SUMMARY_TRIGGER_TOKENS`, `SUMMARY_KEEP_MESSAGES`). 요약은 모델에게 시키지 않고 코드가 만듭니다(`summarize_turns`). 질문과 답의 앞부분 300자를 쌍으로 적고 앞선 요약 뒤에 이어 붙입니다. 모델에게 시켰을 때 요약문 대신 엉뚱한 글이 나와 앞 대화가 통째로 사라진 적이 있어서입니다.
 
 ## 답변 규칙
 
@@ -179,6 +182,8 @@ curl -X POST http://127.0.0.1:8000/query -H "Content-Type: application/json" -d 
 - 통과 조건: 불러야 할 도구를 빠짐없이 부름 + 기대 항목을 모두 만족 + 금지 항목이 없음.
 - 성공 기준: 1차(Day 9) 80% 이상, 2차(Day 10) 90% 이상. 가드레일 문항은 두 번 모두 100%.
 - RAGAS(`evaluation/run_ragas.py`)는 context_recall, context_precision, faithfulness, answer_relevancy, reference_coverage 다섯 가지를 계산합니다. answer_relevancy는 답에서 되짚은 질문을 한국어로 만들게 해서 재고, 2차까지 쓰던 방식(영어로 만들어짐)은 `answer_relevancy_en`으로 함께 적습니다. reference_coverage는 정답 예시에서 뽑은 주장이 답에 들어 있는 비율이고, RAGAS의 계산식 그대로인 `factual_correctness`도 견주어 보려고 함께 적습니다. 채점한 답은 `evaluation/ragas_round{N}_results.json`에 남습니다(저장소에 올리지 않음).
+- 이어 묻기는 `evaluation/test_dialogues.csv`로 따로 봅니다(열: `id, turn, input, expected_traits, forbidden, expected_tools, note`). 대화의 모든 물음이 통과해야 그 대화가 통과이고, 한 문항짜리 통과율에는 넣지 않습니다.
+- 정답 예시(`evaluation/ragas_references.csv`)에서 "예: "로 시작하는 줄은 여러 곳 가운데 예로 든 곳입니다. reference_coverage는 이 줄을 빼고 셉니다.
 - 리포트는 `evaluation/round{N}_report.md`로 저장됩니다. Day 9에 1차, Day 10에 2차(개선폭 명시)를 냅니다.
 
 ## 코드 규약

@@ -93,7 +93,9 @@ class LiveIndexWithRealChromaTest(unittest.TestCase):
                 store = retriever.open_index(embeddings)
                 store.add_texts(["예전 기사 하나", "예전 기사 둘"], ids=["news/old-1", "news/old-2"],
                                 metadatas=[{"category": "news", "doc_id": f"news/old-{n}", "title": f"예전 기사 {n}"} for n in (1, 2)])
-                live = retriever.LiveIndex(store, embeddings=embeddings)
+                # 이 시험은 색인을 다시 여는지만 봅니다. 거리가 먼 글을 빼는 일은 끕니다.
+                live = retriever.LiveIndex(store, embeddings=embeddings,
+                                           search_fn=lambda st, c, q, f, k: retriever.search(st, c, q, f, k, gap=None))
                 self.assertEqual(len(live.search("news", "테니스", k=20)), 2)
 
                 def add_from_another_process(start):

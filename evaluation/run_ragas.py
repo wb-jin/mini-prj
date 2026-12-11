@@ -97,6 +97,19 @@ def metric_key(name: str) -> str:
     return "context_precision" if name.startswith("llm_context_precision") else name
 
 
+EXAMPLE_MARK = "예: "
+
+
+def core_reference(reference: str) -> str:
+    """정답 예시에서 "예: "로 시작하는 줄을 뺀 글을 돌려줍니다.
+
+    해당하는 곳이 많은 질문(테니스장, 레슨, 매장, 영상)에는 챗봇이 몇 곳만 예로 듭니다. 정답 예시와 다른 곳을
+    예로 들어도 맞는 답이므로, 예로 든 줄은 "답에 담겼는가"를 따지지 않습니다. 예로 든 곳이 실제 자료에 있는지는
+    faithfulness 가 봅니다.
+    """
+    return "\n".join(line for line in reference.split("\n") if not line.strip().startswith(EXAMPLE_MARK)).strip()
+
+
 def coverage_score(verdicts) -> float | None:
     """정답 예시에서 뽑은 주장마다 "답에 들어 있는가"를 판정한 결과로 점수를 냅니다. 들어 있는 주장의 비율입니다."""
     verdicts = [bool(v) for v in verdicts]
@@ -115,7 +128,10 @@ def coverage_metric():
 
     class ReferenceCoverage(FactualCorrectness):
         async def _single_turn_ascore(self, sample, callbacks) -> float:
-            claims = await self.decompose_claims(sample.reference, callbacks)
+            core = core_reference(sample.reference)
+            if not core:  # 예로 든 줄만 있는 정답 예시는 계산하지 않습니다.
+                return float("nan")
+            claims = await self.decompose_claims(core, callbacks)
             if not claims:
                 return float("nan")
             verdicts = await self.verify_claims(premise=sample.response, hypothesis_list=claims, callbacks=callbacks)
@@ -219,7 +235,8 @@ def write_report(round_no: int, rows: list[dict]) -> Path:
         lines.append(f"| {name} | {fmt(value)} | {count} |")
     lines += ["", "- answer_relevancy: 답에서 되짚어 만든 질문이 원래 질문과 얼마나 비슷한지. 되짚은 질문을 한국어로 만들게 해서 잽니다.",
               "- answer_relevancy_en: 2차 평가까지 쓰던 방식. 되짚은 질문이 영어로 만들어져 한국어 질문과의 유사도가 낮게 나옵니다. 견주어 보려고 남깁니다.",
-              "- reference_coverage: 정답 예시에서 뽑은 주장 가운데 답에 들어 있는 것의 비율. 답이 정답 예시의 내용을 얼마나 담았는지 봅니다.",
+              "- reference_coverage: 정답 예시에서 뽑은 주장 가운데 답에 들어 있는 것의 비율. 답이 정답 예시의 내용을 얼마나 담았는지 봅니다. "
+              "정답 예시에서 \"예: \"로 시작하는 줄(여러 곳 가운데 예로 든 곳)은 빼고 셉니다. 챗봇이 다른 곳을 예로 들어도 맞는 답이기 때문입니다.",
               "- factual_correctness: ragas 의 계산식(recall) 그대로. 답의 주장 가운데 정답 예시로 뒷받침되는 것을 세기 때문에, "
               "정답 예시가 짧으면 맞는 답도 낮게 나옵니다. 견주어 보려고 남깁니다."]
     lines += ["", "## 문항별", "", "| id | 질문 | " + " | ".join(shown) + " |", "|---|---|" + "---|" * len(shown)]

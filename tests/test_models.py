@@ -21,8 +21,40 @@ class BedrockConfigTest(unittest.TestCase):
 
         for name in ("agent.py", "grounding.py", "guards.py"):
             source = (Path(models.__file__).parent / name).read_text(encoding="utf-8")
-            self.assertIn("from .models import chat_model", source, name)
+            self.assertIn("chat_model", source, name)
+            self.assertIn("from .models import", source, name)
             self.assertNotIn("ChatBedrockConverse(", source, name)
+
+
+class GroundingModelTest(unittest.TestCase):
+    def test_grounding_uses_the_small_model_by_default(self):
+        self.assertIn("haiku", models.HAIKU_MODEL_ID)
+        self.assertIn(models.GROUNDING_MODEL_ID, (models.HAIKU_MODEL_ID, __import__("os").environ.get("TENNIS_GROUNDING_MODEL")))
+
+    def test_grounding_falls_back_to_the_answer_model_when_the_small_one_fails(self):
+        from unittest import mock
+
+        from src import grounding
+
+        class Broken:
+            def with_structured_output(self, schema):
+                raise RuntimeError("AccessDenied")
+
+        class Working:
+            def with_structured_output(self, schema):
+                from langchain_core.runnables import RunnableLambda
+
+                return RunnableLambda(lambda _: grounding.GroundingVerdict(answerable=False, missing="혈액형", reason="글에 없음"))
+
+        contexts = [{"doc_id": "a", "text": "권순우 프로필"}]
+        with mock.patch.object(grounding, "_default_llm", lambda: Broken()), mock.patch.object(grounding, "_fallback_llm", lambda: Working()):
+            verdict = grounding.judge_grounding("권순우 혈액형이 뭐야?", contexts)
+        self.assertFalse(verdict.answerable)  # 판정을 건너뛰지 않고 다른 모델로 판정했습니다.
+
+        with mock.patch.object(grounding, "_default_llm", lambda: Broken()), mock.patch.object(grounding, "_fallback_llm", lambda: Broken()):
+            verdict = grounding.judge_grounding("권순우 혈액형이 뭐야?", contexts)
+        self.assertTrue(verdict.answerable)  # 둘 다 안 되면 예전처럼 그대로 진행합니다.
+        self.assertIn("판정 실패", verdict.reason)
 
 
 if __name__ == "__main__":

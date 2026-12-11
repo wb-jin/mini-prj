@@ -21,3 +21,5 @@ guard_audit.log
 
 # pytest 가 남기는 폴더
 .pytest_cache/
+# 실행 기록에는 사용자가 한 질문이 들어 있어 올리지 않습니다.
+trace_log.jsonl

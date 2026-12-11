@@ -10,6 +10,9 @@ boto3==1.44.14
 langchain-chroma==1.2.0
 chromadb==1.5.9
 
+# 실행 기록 (LangSmith 키가 있을 때만 씀)
+langsmith==0.16.3
+
 # 서버
 fastapi==0.165.0
 uvicorn==0.55.0

@@ -148,7 +148,32 @@ class SessionFlowTest(unittest.TestCase):
         run_query("권순우 선수 알려줘", agent, self.collector, judge=judge, session_id="대화-1")
         run_query("그 선수 최근 소식은?", agent, self.collector, judge=judge, session_id="대화-1")
         self.assertEqual(judge.questions[0], "권순우 선수 알려줘")
-        self.assertEqual(judge.questions[1], "앞선 질문: 권순우 선수 알려줘\n이번 질문: 그 선수 최근 소식은?")
+        self.assertEqual(judge.questions[1], "앞선 질문: 권순우 선수 알려줘\n앞선 답: 답: 권순우 선수 알려줘\n이번 질문: 그 선수 최근 소식은?")
+
+    def test_judge_gets_the_previous_turn_even_when_it_was_summarised_mid_answer(self):
+        # 답하는 도중에 앞선 대화가 요약으로 바뀌면, 에이전트가 돌려준 기록에는 앞 질문이 없습니다.
+        # 질문을 넣기 전에 읽어 둔 대화에서 앞 질문과 앞 답을 찾아 판정에 넘겨야 합니다.
+        summary = SimpleNamespace(type="human", content="Here is a summary of the conversation", tool_calls=None,
+                                  additional_kwargs={"lc_source": "summarization"})
+
+        class SummarisingAgent(RememberingAgent):
+            def get_state(self, config):
+                return SimpleNamespace(values={"messages": list(self.threads.get(config["configurable"]["thread_id"], []))})
+
+            def invoke(self, payload, config=None):
+                thread = config["configurable"]["thread_id"]
+                had_history = bool(self.threads.get(thread))
+                result = super().invoke(payload, config)
+                if had_history:
+                    # 앞선 대화를 요약 하나로 바꿔서 돌려줍니다.
+                    result = {"messages": [summary] + result["messages"][-4:]}
+                return result
+
+        agent = SummarisingAgent(self.collector, tool="search_gear")
+        judge = RecordingJudge(ANSWERABLE)
+        run_query("권순우가 쓰는 라켓 뭐야?", agent, self.collector, judge=judge, session_id="대화-9")
+        run_query("그거 어디서 살 수 있어?", agent, self.collector, judge=judge, session_id="대화-9")
+        self.assertEqual(judge.questions[1], "앞선 질문: 권순우가 쓰는 라켓 뭐야?\n앞선 답: 답: 권순우가 쓰는 라켓 뭐야?\n이번 질문: 그거 어디서 살 수 있어?")
 
     def test_discarded_answer_is_replaced_in_memory(self):
         agent = RememberingAgent(self.collector)
@@ -172,7 +197,7 @@ class SessionFlowTest(unittest.TestCase):
         self.assertEqual([s["step"] for s in second["trace"]], [GUARD_STEP, GROUNDING_STEP])
         self.assertEqual(second["trace"][-1]["output"], "앞선 근거 글로 답할 수 있음")
         # 판정에는 앞선 질문과 앞선 근거 글이 넘어갑니다.
-        self.assertEqual(judge.questions[-1], "앞선 질문: 권순우 선수 알려줘\n이번 질문: 그 선수가 쓰는 라켓은?")
+        self.assertEqual(judge.questions[-1], "앞선 질문: 권순우 선수 알려줘\n앞선 답: 답: 권순우 선수 알려줘\n이번 질문: 그 선수가 쓰는 라켓은?")
 
     def test_answer_unrelated_to_earlier_contexts_gets_no_contexts(self):
         # 같은 대화에서 테니스와 무관한 질문을 거절한 경우: 앞선 근거 글을 붙이지 않고 거절도 바꾸지 않습니다.
@@ -213,7 +238,54 @@ class SessionFlowTest(unittest.TestCase):
         self.assertEqual(split_turn(old + new), (old, new))
         self.assertEqual(split_turn(new), ([], new))
         self.assertEqual(question_for_judge("나", []), "나")
-        self.assertEqual(question_for_judge("나", old), "앞선 질문: 가\n이번 질문: 나")
+        self.assertEqual(question_for_judge("나", old), "앞선 질문: 가\n앞선 답: 가 답\n이번 질문: 나")
+        self.assertEqual(question_for_judge("나", [human("가")]), "앞선 질문: 가\n이번 질문: 나")
+        # 앞선 답은 앞부분만 넘깁니다.
+        long_answer = question_for_judge("나", [human("가"), ai("답" * 500)])
+        self.assertEqual(len(long_answer.split("\n")[1]), len("앞선 답: ") + 200)
+        # 앞선 대화가 요약만 남았으면 요약을 넘깁니다.
+        summary = SimpleNamespace(type="human", content="권순우의 라켓은 요넥스 퍼셉트 97D", tool_calls=None, additional_kwargs={"lc_source": "summarization"})
+        self.assertEqual(question_for_judge("나", [summary]), "앞선 대화 요약: 권순우의 라켓은 요넥스 퍼셉트 97D\n이번 질문: 나")
+
+
+class SummarizeTurnsTest(unittest.TestCase):
+    """긴 대화의 요약은 코드가 만듭니다."""
+
+    @staticmethod
+    def summary(text):
+        return SimpleNamespace(type="human", content=f"Here is a summary of the conversation to date:\n\n{text}", tool_calls=None,
+                               additional_kwargs={"lc_source": "summarization"})
+
+    def test_each_question_keeps_its_final_answer(self):
+        text = agent_module.summarize_turns([human("정현 선수 키가 몇이야?"), ai("", tool="search_pro_players"), tool_result("긴 도구 결과"),
+                                             ai("정현 선수의 키는 188cm입니다.\n\n출처: 테니스 정보 도우미 DB"), human("장충테니스장 요금 알려줘"), ai("8,000원입니다.")])
+        self.assertIn("- 질문: 정현 선수 키가 몇이야?\n  답: 정현 선수의 키는 188cm입니다. 출처: 테니스 정보 도우미 DB", text)
+        self.assertIn("- 질문: 장충테니스장 요금 알려줘\n  답: 8,000원입니다.", text)
+        self.assertNotIn("긴 도구 결과", text)  # 도구가 가져온 긴 글은 요약에 넣지 않습니다.
+
+    def test_earlier_summary_is_carried_over_unchanged(self):
+        first = agent_module.summarize_turns([human("정현 선수 키가 몇이야?"), ai("188cm입니다.")])
+        second = agent_module.summarize_turns([self.summary(first), human("권순우가 쓰는 라켓 뭐야?"), ai("요넥스 퍼셉트 97D입니다.")])
+        third = agent_module.summarize_turns([self.summary(second), human("윔블던은 어떤 코트에서 해?"), ai("잔디 코트입니다.")])
+        for text in ("- 질문: 정현 선수 키가 몇이야?", "  답: 188cm입니다.", "- 질문: 권순우가 쓰는 라켓 뭐야?", "- 질문: 윔블던은 어떤 코트에서 해?"):
+            self.assertIn(text, third)
+        self.assertEqual(third.count(agent_module.SUMMARY_HEADER), 1)
+        self.assertLess(third.index("정현"), third.index("권순우"))
+
+    def test_long_answers_are_cut_and_a_missing_answer_is_marked(self):
+        text = agent_module.summarize_turns([human("레슨 알려줘"), ai("답" * 1000), human("그럼 대회는?"), ai("", tool="search_pro_matches")])
+        self.assertIn("  답: " + "답" * 299 + "…", text)
+        self.assertIn("- 질문: 그럼 대회는?\n  답: (답은 이어지는 대화에 있음)", text)
+
+    def test_very_long_summary_shrinks_old_answers_but_keeps_every_question(self):
+        messages = []
+        for n in range(60):
+            messages += [human(f"질문 {n}번"), ai(f"{n}번의 답 " + "가" * 290)]
+        text = agent_module.summarize_turns(messages)
+        self.assertLessEqual(len(text), agent_module.SUMMARY_MAX_CHARS + 200)
+        for n in (0, 30, 59):
+            self.assertIn(f"- 질문: 질문 {n}번", text)
+        self.assertIn("59번의 답 " + "가" * 280, text)  # 최근 답은 그대로 남습니다.
 
 
 class ToolFreeFakeModel(FakeMessagesListChatModel):
@@ -298,6 +370,21 @@ class SqliteMemoryTest(unittest.TestCase):
         self.assertNotIn("권순우 선수에 대해서 자세히 알려줘", texts)
         self.assertIn("이덕희 선수에 대해서도 자세히 알려줘", texts)
         self.assertEqual(stored[-1].content, "가짜 모델의 답")
+
+    def test_summary_is_made_by_code_and_no_model_call_is_spent_on_it(self):
+        with mock.patch.object(agent_module, "SUMMARY_TRIGGER_TOKENS", 30), mock.patch.object(agent_module, "SUMMARY_KEEP_MESSAGES", 2):
+            agent, collector, model, _ = self.make(["가짜 모델의 답"] * 8)
+        questions = ("권순우 선수에 대해서 자세히 알려줘", "정현 선수에 대해서도 자세히 알려줘", "이덕희 선수에 대해서도 자세히 알려줘", "홍성찬 선수도 알려줘")
+        for question in questions:
+            run_query(question, agent, collector, session_id="대화-1")
+        # 모델은 질문마다 한 번씩만 불립니다. 요약에는 모델을 쓰지 않습니다.
+        self.assertEqual(len(model.seen), len(questions))
+        stored = agent.get_state({"configurable": {"thread_id": "대화-1"}}).values["messages"]
+        summary = next(m.content for m in stored if (m.additional_kwargs or {}).get("lc_source") == "summarization")
+        # 요약이 여러 번 일어나도 맨 처음 질문이 남아 있습니다.
+        self.assertIn("- 질문: 권순우 선수에 대해서 자세히 알려줘", summary)
+        self.assertIn("  답: 가짜 모델의 답", summary)
+        self.assertLess(summary.index("권순우 선수에 대해서"), summary.index("정현 선수에 대해서도"))
 
     def test_no_summarising_without_memory(self):
         # 대화를 기억하지 않는 에이전트(평가 도구가 쓰는 것)에는 줄이기를 달지 않습니다.
