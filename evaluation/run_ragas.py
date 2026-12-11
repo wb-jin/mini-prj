@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import sys
 from datetime import datetime
@@ -56,9 +57,76 @@ def make_judge():
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
 
-    chat = ChatBedrockConverse(model=MODEL_ID, region_name=REGION, temperature=0, max_tokens=4096)
+    # 긴 답의 faithfulness 를 계산할 때 채점 모델의 응답이 잘리지 않도록 넉넉히 둡니다.
+    chat = ChatBedrockConverse(model=MODEL_ID, region_name=REGION, temperature=0, max_tokens=8192)
     embeddings = BedrockEmbeddings(model_id=EMBED_MODEL, region_name=REGION)
     return LangchainLLMWrapper(chat, is_finished_parser=_finished), LangchainEmbeddingsWrapper(embeddings)
+
+
+KOREAN_QUESTION_RULE = " Write the generated question in Korean, the same language as the answer."
+
+
+def relevancy_metrics() -> list:
+    """answer_relevancy 지표 두 개를 돌려줍니다.
+
+    이 지표는 답을 보고 "이 답의 질문은 무엇이었을까"를 되짚어 만든 뒤 원래 질문과 견줍니다.
+    ragas 의 지시문이 영어라서 되짚은 질문이 영어로 만들어지는데, 그러면 뜻이 같아도 한국어 질문과의
+    유사도가 낮게 나옵니다(2차 평가의 0.39). 그래서 질문을 한국어로 만들게 한 것을 answer_relevancy 로 쓰고,
+    고치기 전 방식은 견주어 볼 수 있게 answer_relevancy_en 으로 함께 남깁니다.
+    """
+    import copy
+
+    from ragas.metrics import ResponseRelevancy
+
+    korean = ResponseRelevancy(name="answer_relevancy")
+    # 지시문 객체는 지표들이 함께 쓰는 것이라, 복사본을 만들어 고칩니다.
+    korean.question_generation = copy.deepcopy(korean.question_generation)
+    korean.question_generation.instruction += KOREAN_QUESTION_RULE
+    return [korean, ResponseRelevancy(name="answer_relevancy_en")]
+
+
+KOREAN_CLAIM_RULE = " Write every claim in Korean, the same language as the input text."
+
+
+def metric_key(name: str) -> str:
+    """ragas 가 돌려주는 지표 이름을 리포트에서 쓰는 이름으로 맞춥니다.
+
+    ragas 는 일부 지표 이름 뒤에 설정을 붙입니다(예: "factual_correctness(mode=recall)"). 그 부분을 떼어 냅니다.
+    """
+    name = name.split("(")[0]
+    return "context_precision" if name.startswith("llm_context_precision") else name
+
+
+def coverage_score(verdicts) -> float | None:
+    """정답 예시에서 뽑은 주장마다 "답에 들어 있는가"를 판정한 결과로 점수를 냅니다. 들어 있는 주장의 비율입니다."""
+    verdicts = [bool(v) for v in verdicts]
+    return round(sum(verdicts) / len(verdicts), 2) if verdicts else None
+
+
+def coverage_metric():
+    """reference_coverage: 정답 예시의 내용이 답에 얼마나 담겼는지 재는 지표를 돌려줍니다.
+
+    ragas 의 factual_correctness(recall) 는 "답의 주장 가운데 정답 예시로 뒷받침되는 것"을 세어 점수를 냅니다.
+    정답 예시는 핵심만 적은 짧은 글이라, 답이 맞아도 정답 예시보다 자세하면 뒷받침되는 주장이 0개가 되어 0점이 됩니다
+    ("테니스메트로 서초점 주소" 문항). 그래서 방향을 바꿔, 정답 예시의 주장이 답에 들어 있는 비율을 잽니다.
+    주장을 뽑고 판정하는 일은 ragas 의 지시문을 그대로 씁니다.
+    """
+    from ragas.metrics import FactualCorrectness
+
+    class ReferenceCoverage(FactualCorrectness):
+        async def _single_turn_ascore(self, sample, callbacks) -> float:
+            claims = await self.decompose_claims(sample.reference, callbacks)
+            if not claims:
+                return float("nan")
+            verdicts = await self.verify_claims(premise=sample.response, hypothesis_list=claims, callbacks=callbacks)
+            if len(verdicts) != len(claims):  # 판정이 주장 수와 맞지 않으면 계산하지 못한 것으로 둡니다.
+                return float("nan")
+            return coverage_score(verdicts)
+
+    metric = ReferenceCoverage(name="reference_coverage")
+    # 주장을 영어로 옮겨 적는 일이 있어서 한국어로 적게 합니다.
+    metric.claim_decomposition_prompt.instruction += KOREAN_CLAIM_RULE
+    return metric
 
 
 def load_cases(limit: int | None = None) -> list[dict]:
@@ -94,7 +162,7 @@ def collect_answers(cases: list[dict], answer_fn=None) -> list[dict]:
 def score(rows: list[dict], llm=None, embeddings=None) -> list[dict]:
     """문항별 지표를 계산해 rows 에 붙여 돌려줍니다. 계산하지 못한 값은 None 입니다."""
     from ragas import EvaluationDataset, SingleTurnSample, evaluate
-    from ragas.metrics import Faithfulness, LLMContextPrecisionWithReference, LLMContextRecall, ResponseRelevancy
+    from ragas.metrics import FactualCorrectness, Faithfulness, LLMContextPrecisionWithReference, LLMContextRecall
 
     if llm is None or embeddings is None:
         llm, embeddings = make_judge()
@@ -112,17 +180,22 @@ def score(rows: list[dict], llm=None, embeddings=None) -> list[dict]:
         for row, scores in zip(subset, result.scores):
             for name, value in scores.items():
                 # 이름이 긴 지표는 가이드가 쓰는 이름으로 맞춥니다.
-                key = "context_precision" if name.startswith("llm_context_precision") else name
-                row[key] = None if value is None or (isinstance(value, float) and math.isnan(value)) else float(value)
+                row[metric_key(name)] = None if value is None or (isinstance(value, float) and math.isnan(value)) else float(value)
 
     # 근거 글이 없는 문항(도구가 글을 찾지 못함)은 계산할 수 없으므로 뺍니다.
     with_contexts = [r for r in rows if r["contexts"]]
-    run(with_contexts, [Faithfulness(), ResponseRelevancy()])
-    run([r for r in with_contexts if r["reference"]], [LLMContextRecall(), LLMContextPrecisionWithReference()])
+    run(with_contexts, [Faithfulness(), *relevancy_metrics()])
+    # reference_coverage 는 정답 예시의 내용이 답에 담긴 비율입니다. ragas 의 factual_correctness(recall) 는
+    # 견주어 볼 수 있게 함께 계산합니다(coverage_metric 의 설명 참고).
+    run([r for r in with_contexts if r["reference"]],
+        [LLMContextRecall(), LLMContextPrecisionWithReference(), coverage_metric(), FactualCorrectness(mode="recall")])
     return rows
 
 
-METRICS = ["context_recall", "context_precision", "faithfulness", "answer_relevancy"]
+METRICS = ["context_recall", "context_precision", "faithfulness", "answer_relevancy", "reference_coverage"]
+# 리포트에 견주어 보려고 함께 적는 값. answer_relevancy_en 은 2차 평가까지 쓰던, 되짚은 질문을 영어로 만드는 방식이고
+# factual_correctness 는 ragas 의 계산식 그대로입니다.
+EXTRA_METRICS = ["answer_relevancy_en", "factual_correctness"]
 
 
 def average(rows: list[dict], name: str) -> tuple[float | None, int]:
@@ -140,19 +213,25 @@ def write_report(round_no: int, rows: list[dict]) -> Path:
              f"정답 예시가 있는 문항 {sum(1 for r in rows if r['reference'])}건)",
              "- 채점 모델: Bedrock Claude Sonnet 4.5, 임베딩: Titan v2", "",
              "## 평균", "", "| 지표 | 평균 | 계산한 문항 수 |", "|---|---|---|"]
-    for name in METRICS:
+    shown = METRICS + EXTRA_METRICS
+    for name in shown:
         value, count = average(rows, name)
         lines.append(f"| {name} | {fmt(value)} | {count} |")
-    lines += ["", "## 문항별", "", "| id | 질문 | " + " | ".join(METRICS) + " |", "|---|---|" + "---|" * len(METRICS)]
+    lines += ["", "- answer_relevancy: 답에서 되짚어 만든 질문이 원래 질문과 얼마나 비슷한지. 되짚은 질문을 한국어로 만들게 해서 잽니다.",
+              "- answer_relevancy_en: 2차 평가까지 쓰던 방식. 되짚은 질문이 영어로 만들어져 한국어 질문과의 유사도가 낮게 나옵니다. 견주어 보려고 남깁니다.",
+              "- reference_coverage: 정답 예시에서 뽑은 주장 가운데 답에 들어 있는 것의 비율. 답이 정답 예시의 내용을 얼마나 담았는지 봅니다.",
+              "- factual_correctness: ragas 의 계산식(recall) 그대로. 답의 주장 가운데 정답 예시로 뒷받침되는 것을 세기 때문에, "
+              "정답 예시가 짧으면 맞는 답도 낮게 나옵니다. 견주어 보려고 남깁니다."]
+    lines += ["", "## 문항별", "", "| id | 질문 | " + " | ".join(shown) + " |", "|---|---|" + "---|" * len(shown)]
     for r in rows:
-        lines.append(f"| {r['id']} | {r['input'][:28]} | " + " | ".join(fmt(r.get(n)) for n in METRICS) + " |")
+        lines.append(f"| {r['id']} | {r['input'][:28]} | " + " | ".join(fmt(r.get(n)) for n in shown) + " |")
     lines += ["", "값이 `-`인 칸은 계산하지 못한 것입니다. 근거 글을 찾지 못했거나 정답 예시가 없는 문항입니다."]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="RAGAS 지표 4종 계산")
+    parser = argparse.ArgumentParser(description="RAGAS 지표 5종 계산")
     parser.add_argument("--round", type=int, default=1, help="평가 차수")
     parser.add_argument("--limit", type=int, default=None, help="앞의 몇 건만 시험할 때")
     args = parser.parse_args()
@@ -162,6 +241,9 @@ def main() -> None:
     load_dotenv(find_dotenv(usecwd=True))
     rows = score(collect_answers(load_cases(args.limit)))
     path = write_report(args.round, rows)
+    # 점수가 이상할 때 어떤 답을 채점했는지 볼 수 있게, 답과 점수를 따로 적어 둡니다(저장소에는 올리지 않음).
+    saved = [{k: v for k, v in row.items() if k != "contexts"} | {"context_count": len(row["contexts"])} for row in rows]
+    (EVAL_DIR / f"ragas_round{args.round}_results.json").write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")
     for name in METRICS:
         value, count = average(rows, name)
         print(f"{name}: {'-' if value is None else f'{value:.2f}'} ({count}건)")

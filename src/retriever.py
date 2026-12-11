@@ -15,9 +15,11 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import threading
+import time
 from pathlib import Path
 
-from .loader import Item, load_items
+from .loader import load_items
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 # 챗봇은 검토가 끝난 글 폴더만 읽습니다. 시험할 때만 환경 변수로 다른 폴더를 가리킬 수 있습니다.
@@ -88,6 +90,7 @@ def build_index(source_dir: str | Path | None = None, embeddings=None, reset: bo
             store.delete(ids=old_ids)
     if docs:
         store.add_documents(docs, ids=[item.doc_id for item in items])
+    mark_index_updated()
     return store, len(docs)
 
 
@@ -100,6 +103,79 @@ def open_index(embeddings=None):
         collection_name=COLLECTION_NAME,
         embedding_function=embeddings or _default_embeddings(),
     )
+
+
+# 색인을 고친 프로세스가 "고쳤다"고 남기는 표시 파일. 색인을 열어 둔 서버가 이것을 보고 색인을 다시 엽니다.
+STAMP_FILE = "index_updated.txt"
+
+
+def mark_index_updated() -> None:
+    """색인을 고쳤다는 표시를 남깁니다. 표시를 남기지 못해도 색인 작업은 그대로 둡니다."""
+    try:
+        PERSIST_DIR.mkdir(parents=True, exist_ok=True)
+        (PERSIST_DIR / STAMP_FILE).write_text(str(time.time_ns()), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def index_stamp() -> str:
+    """색인이 마지막으로 고쳐진 때의 표시를 돌려줍니다. 표시가 없으면 빈 글자입니다."""
+    try:
+        return (PERSIST_DIR / STAMP_FILE).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def reopen_index(embeddings=None):
+    """색인 연결을 완전히 새로 엽니다.
+
+    Chroma 는 한 프로세스 안에서 색인 연결을 붙잡아 두고 다시 씁니다. 다른 프로세스가 글을 넣으면
+    붙잡아 둔 연결로는 검색이 "Error finding id" 로 실패하고, 같은 방법으로 다시 열어도 같은 연결이 돌아옵니다.
+    붙잡아 둔 연결 정보를 지운 뒤에 열어야 새 글이 보입니다.
+    """
+    try:
+        from chromadb.api.shared_system_client import SharedSystemClient
+
+        SharedSystemClient.clear_system_cache()
+    except Exception:  # Chroma 안쪽 구조가 바뀌어도 여는 것은 시도합니다.
+        pass
+    return open_index(embeddings)
+
+
+class LiveIndex:
+    """색인을 열어 두고 검색합니다. 다른 프로세스(뉴스 수집기, 색인 다시 만들기)가 색인을 고치면 다시 엽니다.
+
+    서버는 한 번 뜨면 오래 떠 있고, 뉴스 수집기는 날마다 따로 돌며 색인에 기사를 넣습니다.
+    다시 열지 않으면 수집기가 돈 뒤로 서버의 검색이 모두 실패합니다.
+    """
+
+    def __init__(self, store, embeddings=None, reopen=None, stamp_fn=None, search_fn=None):
+        self._store = store
+        self._reopen = reopen or (lambda: reopen_index(embeddings))
+        self._stamp_fn = stamp_fn or index_stamp
+        self._search = search_fn or search
+        self._stamp = self._stamp_fn()
+        self._lock = threading.Lock()  # 도구 여러 개가 동시에 검색할 수 있어서, 다시 여는 일은 한 번에 하나만 합니다.
+        self.reopened = 0
+
+    def _current_store(self, failed=None):
+        with self._lock:
+            stamp = self._stamp_fn()
+            # 색인이 고쳐졌다는 표시가 바뀌었거나, 지금 연결로 검색이 실패했으면 다시 엽니다.
+            if stamp != self._stamp or (failed is not None and failed is self._store):
+                self._store = self._reopen()
+                self._stamp = stamp
+                self.reopened += 1
+            return self._store
+
+    def search(self, category: str, query: str, filters: list[str] | None = None, k: int = 6) -> list[dict]:
+        store = self._current_store()
+        try:
+            return self._search(store, category, query, filters, k)
+        except Exception:
+            # 표시 없이 색인이 고쳐진 경우에도 한 번은 새로 열어 다시 찾습니다. 그래도 실패하면 오류를 그대로 올립니다.
+            store = self._current_store(failed=store)
+            return self._search(store, category, query, filters, k)
 
 
 def index_size(store) -> int:
@@ -133,6 +209,7 @@ def refresh_news_index(embeddings=None, store=None, items=None) -> tuple[int, in
     Returns:
         (넣은 기사 수, 뺀 기사 수)
     """
+    injected = store is not None  # 시험용 가짜 색인이면 실제 색인 폴더에 표시를 남기지 않습니다.
     store = store or open_index(embeddings)
     if index_size(store) == 0:
         _, count = build_index(embeddings=embeddings, reset=False)
@@ -147,6 +224,8 @@ def refresh_news_index(embeddings=None, store=None, items=None) -> tuple[int, in
         store.delete(ids=to_delete)
     if to_add:
         store.add_documents([_to_document(item) for item in to_add], ids=[item.doc_id for item in to_add])
+    if (to_add or to_delete) and not injected:
+        mark_index_updated()
     return len(to_add), len(to_delete)
 
 

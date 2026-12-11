@@ -10,16 +10,17 @@
 | 산출물 | 가이드 요구 | 지금 | 남은 일 |
 |---|---|---|---|
 | `SERVICE.md` (프로젝트 폴더 맨 위) | 템플릿 다섯 구역 | 완성 | 없음 |
-| `evaluation/test_queries.csv` | 10건 이상, 열 7개 | 26건 | 없음 |
+| `evaluation/test_queries.csv` | 10건 이상, 열 7개 | 38건 | 없음 |
 | `src/agent.py`, `tools.py`, `retriever.py` | 에이전트, 도구, RAG | 동작함 (도구 9개) | 없음 |
 | `data/` | 사용한 문서 | 검토한 글 28개가 `data/posts/`에 있음. 뉴스, 가격표도 있음 | 없음 |
 | `POST /query` | `answer`, `contexts`, `trace` 반환 | `app.py`로 동작함. `session_id`를 보내면 대화를 기억함 | 없음 |
 | `evaluation/round1_report.md` | Day 9, 1차 평가 | 26문항 중 18문항 통과(69%), 가드레일 문항 100% | 없음 (처음 잰 값을 그대로 둠) |
-| `evaluation/round2_report.md` | Day 10, 개선폭 명시 | 26문항 모두 통과(100%), 1차 대비 +8건 (2026-12-10) | Day 10에 더 고치면 다시 실행 |
-| RAGAS 지표 4종 | context_recall, context_precision, faithfulness, answer_relevancy | `evaluation/ragas_round1.md`, `ragas_round2.md`에 있음. 2차 faithfulness 0.95 | 없음 |
+| `evaluation/round2_report.md` | Day 10, 개선폭 명시 | 29문항 중 28문항 통과(97%), 1차 대비 +10건 (2026-12-10) | 없음 |
+| `evaluation/round3_report.md` | 라운드별 리포트 | 38문항 모두 통과(100%). 세 번 돌려 세 번 모두 같음 (2026-12-10 저녁) | 없음 |
+| RAGAS 지표 | context_recall, context_precision, faithfulness, answer_relevancy | `evaluation/ragas_round1.md`, `ragas_round2.md`, `ragas_round3.md`에 있음. 3차는 지표 5종: 0.92, 0.82, 0.90, 0.83, reference_coverage 0.82 | 없음 |
 | `README.md` | 템플릿(패턴, 아키텍처, 평가 결과, 회고) | 작성함 | 없음 |
-| `requirements.txt` | 필수 | 작성함 | 깨끗한 폴더에서 설치해 확인 |
-| 시연 캡처본 | 제출 폼에 첨부 | 없음 | Day 10 |
+| `requirements.txt` | 필수 | 작성함. 새 가상환경에 설치해 시험 통과와 `run.sh` 실행을 확인함 | 없음 |
+| 시연 캡처본 | 제출 폼에 첨부 | `demo/` 폴더에 일곱 장 | 제출 폼에 올리기 |
 
 ## 2. 개발에 필요한 것
 
@@ -104,12 +105,11 @@
 |---|---|---|
 | 색인 폴더는 저장소에 올라가지 않음 | 채점하는 쪽에서 검색이 안 됨 | 서버가 뜰 때 색인이 없으면 만들게 하거나, README에 색인 만드는 명령을 적음. 깨끗한 폴더에서 실행해 확인 |
 | 저장소가 아직 이 컴퓨터에만 있음 | 제출할 주소가 없음 | Day 10 오전에 공개 저장소를 만들어 푸시 |
-| RAGAS answer_relevancy가 낮음(0.40) | 리포트에서 눈에 띔 | 답이 길고 묻지 않은 내용이 붙어서 낮은 것임을 리포트에 설명. 시간이 되면 답을 짧게 하는 규칙을 다듬음 |
+| RAGAS answer_relevancy가 낮았음(0.39) | 리포트에서 눈에 띔 | 원인은 채점이 되짚은 질문을 영어로 만드는 것이었음. 3차부터 한국어로 만들게 해 0.83, 예전 방식의 값도 함께 적음 |
 | 채점 모델의 판정이 흔들림 | 같은 답이 통과와 실패를 오감 | 판정 이유를 리포트에 남김. 2차 평가 전에 한 번 더 돌려 봄 |
 | 근거 판정이 멀쩡한 답을 버림 | "검색 결과가 없습니다"가 잘못 나옴 | 1차 평가에서 세 건이 그랬고 기준을 고침. 2차 평가에서 다시 확인 |
 
 ## 6. 정해야 하는 것
 
-- 채팅 화면을 만들지 (지금은 없음. 시연 캡처는 서버에 질문을 보낸 화면으로 만들 수 있음)
-- 오프라인 매장 후보(컷스토어 등)를 지도에 넣을지
-- 200줄을 넘는 글 네 개(`lessons.md`, `pro_players.md`, `pro_players_intl_daviscup.md`, `pro_players_intl_events.md`)를 어떻게 나눌지 (내용을 더 넣을 때 결정)
+지금은 없습니다. 긴 글을 나누는 기준(국내/국외, 연도별, 지역별)은 2026-12-10에 정했고 `CLAUDE.md`의 자료 규칙에 있습니다.
+

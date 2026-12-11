@@ -45,14 +45,13 @@ SUMMARY_PROMPT = """아래는 테니스 정보 도우미와 사용자가 주고�
 [대화]
 {messages}"""
 
-MODEL_ID = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
-REGION = "us-east-1"
 
 SYSTEM_PROMPT = """너는 테니스 정보 도우미다. 서울과 근교에서 테니스를 취미로 치는 사람, 특히 입문자의 질문에 한국어 존댓말로 답한다.
 
 [찾는 순서]
 1. 질문에 맞는 분야의 검색 도구로 "테니스 정보 도우미 DB"을 먼저 찾는다. 질문이 여러 분야에 걸치면 해당하는 도구를 모두 부른다.
    예: "데이비스컵에서 권순우가 쓴 라켓" -> search_pro_matches, search_pro_players, search_gear
+   대회 이름으로 물었는데 프로 대회인지 동호인 대회인지 분명하지 않으면(기업 이름이 붙은 대회 등) search_pro_matches와 search_beginner_tournaments를 함께 부른다.
    비용이 얼마나 드는지, 평균 가격이 얼마인지 묻는 질문은 estimate_start_cost로 계산한다. 숫자를 직접 더하거나 평균 내지 않는다.
    최근 소식, 요즘, 이번 주, 오늘처럼 새 소식을 묻는 질문은 search_news로 최근 뉴스를 찾는다. 선수나 대회의 새 소식이면 해당 분야 도구와 함께 부른다.
    "최근", "요즘", "이번 주"처럼 요사이 소식을 물으면 search_news의 recent_days에 며칠 치를 볼지 적는다(이번 주, 최근은 7).
@@ -88,9 +87,9 @@ SYSTEM_PROMPT = """너는 테니스 정보 도우미다. 서울과 근교에서 
 
 
 def _default_llm():
-    from langchain_aws import ChatBedrockConverse
+    from .models import chat_model
 
-    return ChatBedrockConverse(model=MODEL_ID, region_name=REGION, temperature=0)
+    return chat_model()
 
 
 def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = None, checkpointer=None):
@@ -112,10 +111,11 @@ def build_agent(llm=None, search_fn=None, collector: ContextCollector | None = N
         from . import retriever
 
         # 색인이 비어 있으면(저장소를 새로 받은 곳) 여기서 한 번 만듭니다.
-        store = retriever.ensure_index()
+        # 뉴스 수집기가 색인을 고치면 다시 열어야 하므로, 색인을 직접 쥐지 않고 LiveIndex 를 통해 찾습니다.
+        index = retriever.LiveIndex(retriever.ensure_index())
 
         def search_fn(category: str, query: str, filters: list[str]) -> list[dict]:
-            return retriever.search(store, category, query, filters)
+            return index.search(category, query, filters)
 
     tools = make_tools(search_fn, collector)
     # 모델은 오늘 날짜를 모릅니다. "올해", "이번 주", "최근" 같은 말을 바르게 풀도록 날짜를 알려 줍니다.

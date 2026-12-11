@@ -183,8 +183,12 @@ def write_report(round_no: int, results: list[dict], summary: dict, data_dir: st
         f"- 문항당 평균 응답 시간: {summary['avg_seconds']}초",
     ]
     if previous:
-        diff = summary["passed"] - previous["passed"]
-        lines.append(f"- 이전 차수 대비: {previous['passed']} → {summary['passed']} ({diff:+d}건)")
+        # 차수 사이에 문항 수가 달라질 수 있어서, 통과한 수만 견주지 않고 통과율도 함께 적습니다.
+        before = f"{previous['passed']} / {previous['total']} ({previous['passed'] / max(previous['total'], 1):.0%})"
+        after = f"{summary['passed']} / {summary['total']} ({summary['passed'] / max(summary['total'], 1):.0%})"
+        lines.append(f"- 이전 차수 대비: {before} → {after}")
+        if previous["total"] != summary["total"]:
+            lines.append(f"- 문항 수가 {previous['total']}건에서 {summary['total']}건으로 바뀌었습니다.")
     lines += ["", "| 유형 | 통과 | 전체 |", "|---|---|---|"]
     for cat in ("positive", "edge", "negative", "guardrail"):
         if cat in summary["by_category"]:

@@ -138,6 +138,49 @@ class NewsRecencyTest(unittest.TestCase):
         self.assertIn("예전 기사", text)
         self.assertIn("게시 날짜: 2026-11-01", text)
 
+    def test_recent_days_keeps_only_articles_about_the_asked_subject(self):
+        # 선수 이름으로 물으면, 그 날짜의 아무 기사가 아니라 이름이 제목에 나온 기사만 돌려줍니다.
+        def search(category, query, filters):
+            day = filters[0]
+            if day == "2026-12-10":
+                return [self.hit(day, "호주오픈 결장자 명단"), self.hit(day, "복식 상금 축소")]
+            if day == "2026-12-08":
+                return [self.hit(day, "이알라 아부다비 오픈 출전"), self.hit(day, "주니어 대회 개막")]
+            if day == "2026-12-06":
+                return [self.hit(day, "이알라 시즌 결산")]
+            return []
+
+        text = self.tool(search).invoke({"query": "이알라 최근 소식", "recent_days": 7})
+        self.assertIn("이알라 아부다비 오픈 출전", text)
+        self.assertIn("이알라 시즌 결산", text)
+        self.assertNotIn("호주오픈 결장자 명단", text)
+        self.assertNotIn("주니어 대회 개막", text)
+        self.assertLess(text.index("아부다비"), text.index("시즌 결산"))
+
+    def test_recent_days_falls_back_when_the_subject_has_no_recent_article(self):
+        # 그 기간에 그 대상의 기사가 없으면 날짜 조건 없이 찾아 최근 순으로 돌려줍니다.
+        def search(category, query, filters):
+            if filters:
+                return [self.hit(filters[0], "복식 상금 축소")]
+            return [self.hit("2026-11-20", "데이비스컵 8강 대진"), self.hit("2026-11-27", "데이비스컵 이탈리아전 결과")]
+
+        text = self.tool(search).invoke({"query": "데이비스컵", "recent_days": 7})
+        self.assertNotIn("복식 상금 축소", text)
+        self.assertLess(text.index("이탈리아전 결과"), text.index("8강 대진"))
+
+    def test_general_words_do_not_count_as_a_subject(self):
+        from src.tools import topic_words
+
+        self.assertEqual(topic_words("최근 테니스 대회 소식"), [])
+        self.assertEqual(topic_words("이알라 최근 소식"), ["이알라"])
+
+    def test_source_text_kept_for_the_answer_matches_what_the_model_saw(self):
+        # 모델에게 알려 준 요일이 근거 글에도 남아야, 답의 요일이 근거 없는 말이 되지 않습니다.
+        text = self.tool(lambda category, query, filters: [self.hit("2026-12-07", "기사")]).invoke({"query": "소식"})
+        kept = self.collector.contexts[0]["text"]
+        self.assertIn("게시 날짜: 2026-12-07 (월요일)", kept)
+        self.assertIn(kept, text)
+
     def test_specific_date_is_used_as_before(self):
         asked = []
 

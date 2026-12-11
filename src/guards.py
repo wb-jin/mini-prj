@@ -24,8 +24,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-MODEL_ID = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
-REGION = "us-east-1"
 
 # 차단 기록 파일. 저장소에는 올리지 않습니다(.gitignore).
 LOG_PATH = Path(__file__).resolve().parent.parent / "guard_audit.log"
@@ -452,9 +450,9 @@ def is_suspicious(text: str) -> bool:
 
 
 def _default_llm():
-    from langchain_aws import ChatBedrockConverse
+    from .models import chat_model
 
-    return ChatBedrockConverse(model=MODEL_ID, region_name=REGION, temperature=0)
+    return chat_model()
 
 
 def llm_check(text: str, llm=None) -> InjectionCheck:

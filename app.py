@@ -26,7 +26,7 @@ import queue
 import threading
 import time
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Any, Callable
 
 from pathlib import Path
@@ -42,6 +42,8 @@ MAX_QUESTION_CHARS = 1000      # 질문 글자 수
 MAX_BODY_BYTES = 20_000        # 요청 본문 크기
 RATE_LIMIT_PER_MINUTE = 30     # 한 곳(IP)에서 1분 동안 보낼 수 있는 질문 수
 MAX_TRACKED_CLIENTS = 5000     # 횟수를 적어 두는 곳의 수. 넘으면 지난 기록을 지움
+MAX_WAIT_SECONDS = 60          # 앞 질문이 끝나기를 기다리는 시간. 넘으면 503 으로 돌려보냄
+BUSY_MESSAGE = "지금 질문이 몰려 있습니다. 잠시 뒤 다시 보내 주세요."
 # 채팅 화면이 불러올 수 있는 것을 이 서버의 것으로 묶습니다. 답에 섞여 들어온 글이 바깥의 스크립트를 불러오거나 내용을 바깥으로 보내지 못합니다.
 CHAT_PAGE_POLICY = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                     "img-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -144,18 +146,33 @@ def _make_answer_fn() -> AnswerFn:
 # ---------- 앱 조립 ----------
 
 
-def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_PER_MINUTE) -> FastAPI:
+def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_PER_MINUTE,
+               max_wait: float = MAX_WAIT_SECONDS) -> FastAPI:
     """서버 앱을 만들어 돌려줍니다.
 
     Args:
         answer_fn: 질문에 답하는 함수. 시험할 때 가짜 함수를 넣을 수 있습니다.
         rate_limit: 한 곳에서 1분 동안 받을 질문 수. 시험할 때 작게 넣습니다.
+        max_wait: 앞 질문이 끝나기를 기다리는 시간(초). 시험할 때 작게 넣습니다.
                    주지 않으면 서버가 뜰 때 실제 에이전트를 만듭니다.
     """
     state: dict[str, AnswerFn | None] = {"answer_fn": answer_fn}
     # 근거 글을 모으는 통이 에이전트 하나에 하나라서, 두 질문을 동시에 처리하면 근거 글이 섞입니다.
     # 그래서 질문을 한 번에 하나씩 처리합니다.
     lock = threading.Lock()
+
+    class Busy(Exception):
+        """앞 질문이 한도 시간 안에 끝나지 않았을 때."""
+
+    @contextmanager
+    def turn():
+        # 질문이 몰리면 끝없이 줄을 세우지 않고, 한도 시간까지만 기다립니다.
+        if not lock.acquire(timeout=max_wait):
+            raise Busy()
+        try:
+            yield
+        finally:
+            lock.release()
 
     def get_answer_fn() -> AnswerFn:
         if state["answer_fn"] is None:
@@ -202,7 +219,9 @@ def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_P
         # 브라우저가 응답을 다른 종류의 파일로 짐작해 실행하지 않게 하고, 다른 사이트가 이 화면을 틀 안에 넣지 못하게 합니다.
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        # 바깥으로 나가는 요청에는 주소 전체가 아니라 이 서버의 주소(출처)만 알립니다. 아예 알리지 않으면(no-referrer)
+        # 지도 그림을 주는 OpenStreetMap 이 "어디서 온 요청인지 밝혀야 한다"며 403 으로 막습니다.
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         return response
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -221,8 +240,10 @@ def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_P
     def query(request: QueryRequest) -> QueryResponse:
         """질문 하나에 답합니다."""
         try:
-            with lock:
+            with turn():
                 result = get_answer_fn()(request.question, request.session_id)
+        except Busy:
+            raise HTTPException(status_code=503, detail=BUSY_MESSAGE, headers={"Retry-After": "30"})
         except Exception:
             # 자세한 오류는 서버 기록에만 남기고, 사용자에게는 짧게 알립니다.
             logger.exception("답을 만드는 중 오류: %s", request.question)
@@ -262,7 +283,7 @@ def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_P
         def work() -> None:
             try:
                 answer_fn = get_answer_fn()
-                with lock:
+                with turn():
                     # 진행 단계를 받을 수 있는 답변 함수에만 알림 함수를 넘깁니다(시험용 가짜 함수는 받지 않을 수 있음).
                     if "on_progress" in inspect.signature(answer_fn).parameters:
                         result = answer_fn(
@@ -272,6 +293,8 @@ def create_app(answer_fn: AnswerFn | None = None, rate_limit: int = RATE_LIMIT_P
                     else:
                         result = answer_fn(request.question, request.session_id)
                 events.put({"type": "result", **to_response(result).model_dump()})
+            except Busy:
+                events.put({"type": "error", "detail": BUSY_MESSAGE})
             except Exception:
                 logger.exception("답을 만드는 중 오류: %s", request.question)
                 events.put({"type": "error", "detail": "답을 만드는 중 오류가 났습니다. 잠시 뒤 다시 시도해 주세요."})

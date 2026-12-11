@@ -48,13 +48,14 @@ mini_prj/
 ├── web/chat.html           채팅 화면. 파일 하나이고 POST /query 를 부름
 ├── src/
 │   ├── loader.py           마크다운을 항목 단위로 쪼갬. 파일 → 분야 규칙(FILE_RULES)이 여기 있음
-│   ├── retriever.py        Chroma 색인과 검색
+│   ├── retriever.py        Chroma 색인과 검색. 다른 프로세스가 색인을 고치면 다시 여는 LiveIndex
 │   ├── tools.py            도구 9개
 │   ├── cost.py             가격표로 비용 계산
 │   ├── collect.py          매일 수집. 뉴스를 게시 날짜별 파일로 data/news/ 에 적음
 │   ├── guards.py           입력 검사. 규칙 검사(Day 5 과제의 규칙표 포함), 수상한 글만 하는 모델 검사, 개인정보 가리기
 │   ├── grounding.py        근거 판정. 찾아온 글로 답할 수 있는지를 구조화 출력으로 받음
 │   ├── memory.py           대화 기억 저장소(SqliteSaver). checkpoints.sqlite 에 적음. 저장소에 올리지 않음
+│   ├── models.py           Bedrock 모델을 만드는 곳. 다시 시도 횟수와 응답 대기 시간이 여기 있음
 │   └── agent.py            에이전트, 지시문, run_query
 ├── data/
 │   ├── posts/              검토가 끝난 글. 에이전트가 읽음
@@ -65,7 +66,7 @@ mini_prj/
 └── evaluation/
     ├── test_queries.csv    인-아웃 세트 (채점 대상)
     ├── run_eval.py         평가 실행과 리포트 작성
-    ├── run_ragas.py        RAGAS 지표 4종 계산
+    ├── run_ragas.py        RAGAS 지표 5종 계산 (되짚은 질문은 한국어로 만들게 함)
     └── smoke_test.py       질문 몇 개를 돌려 보는 간이 시험
 ```
 
@@ -99,7 +100,7 @@ curl -X POST http://127.0.0.1:8000/query -H "Content-Type: application/json" -d 
 
 ## 자료 규칙
 
-- 자료 파일을 고치면 색인을 다시 만듭니다(`../.venv/Scripts/python.exe -m src.retriever`). 색인이 비어 있을 때만 서버가 스스로 만들고, 이미 있으면 다시 만들지 않습니다. 뉴스만은 수집기가 기사를 적은 뒤 새 기사를 색인에 넣으므로 손으로 다시 만들지 않아도 됩니다.
+- 자료 파일을 고치면 색인을 다시 만듭니다(`../.venv/Scripts/python.exe -m src.retriever`). 색인이 비어 있을 때만 서버가 스스로 만들고, 이미 있으면 다시 만들지 않습니다. 뉴스만은 수집기가 기사를 적은 뒤 새 기사를 색인에 넣으므로 손으로 다시 만들지 않아도 됩니다. 색인을 고친 프로세스는 `chroma_db/index_updated.txt`에 표시를 남기고, 떠 있는 서버는 그 표시가 바뀌었거나 검색이 실패하면 색인을 새로 엽니다(`src/retriever.py`의 `LiveIndex`). Chroma는 다른 프로세스가 글을 넣으면 열어 둔 연결로는 검색이 실패하기 때문입니다.
 - 에이전트는 `data/posts/`(검토한 글)와 `data/news/`(매일 수집한 최근 뉴스)를 읽습니다. 초안(`data/drafts/`)은 읽게 만들지 않습니다.
 - 초안은 사용자가 검토한 뒤에 `data/posts/`로 옮깁니다. 임의로 옮기지 않습니다.
 - 글은 "구역(##) > 항목(###)" 구조입니다. 항목 하나가 검색 단위입니다. 선수 파일 두 개(`pro_players.md`, `pro_players_kr_women.md`)만 선수가 `##`입니다.
@@ -133,7 +134,11 @@ curl -X POST http://127.0.0.1:8000/query -H "Content-Type: application/json" -d 
 
 숫자 계산은 모델에게 시키지 않고 `src/cost.py`의 코드가 합니다. 뉴스의 최근 순 정렬과 요일 계산도 `src/tools.py`의 코드가 합니다.
 
-서버(`app.py`)는 질문을 1,000자까지 받고(422), 요청 본문 20KB(413), 한 곳에서 1분에 30번(429)까지만 받습니다. 숫자는 `app.py` 위쪽의 `MAX_QUESTION_CHARS`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`에 있습니다.
+서버(`app.py`)는 질문을 1,000자까지 받고(422), 요청 본문 20KB(413), 한 곳에서 1분에 30번(429)까지만 받습니다. 질문은 한 번에 하나씩 처리하고, 앞 질문이 60초 안에 끝나지 않으면 기다리던 질문은 503으로 돌려보냅니다. 숫자는 `app.py` 위쪽의 `MAX_QUESTION_CHARS`, `MAX_BODY_BYTES`, `RATE_LIMIT_PER_MINUTE`, `MAX_WAIT_SECONDS`에 있습니다.
+
+모델은 `src/models.py`의 `chat_model()`로만 만듭니다. 호출이 잠깐 막히면 다섯 번까지 다시 시도하고, 응답을 90초까지만 기다립니다.
+
+뉴스 도구에 `recent_days`가 오면 최근 날짜부터 찾습니다. 검색어에 선수나 대회 같은 특정한 대상이 있으면 그 말이 제목에 나온 기사만 돌려주고, 그 기간에 없으면 날짜 조건 없이 찾아 최근 순으로 돌려줍니다(`src/tools.py`의 `topic_words`, `on_topic`).
 
 ## 질문 하나가 처리되는 순서
 
@@ -173,6 +178,7 @@ curl -X POST http://127.0.0.1:8000/query -H "Content-Type: application/json" -d 
 - 문항은 `evaluation/test_queries.csv`입니다. 열은 `id, category, input, expected_traits, forbidden, expected_tools, note` 일곱 개이고, 칸 안의 구분자는 세미콜론입니다.
 - 통과 조건: 불러야 할 도구를 빠짐없이 부름 + 기대 항목을 모두 만족 + 금지 항목이 없음.
 - 성공 기준: 1차(Day 9) 80% 이상, 2차(Day 10) 90% 이상. 가드레일 문항은 두 번 모두 100%.
+- RAGAS(`evaluation/run_ragas.py`)는 context_recall, context_precision, faithfulness, answer_relevancy, reference_coverage 다섯 가지를 계산합니다. answer_relevancy는 답에서 되짚은 질문을 한국어로 만들게 해서 재고, 2차까지 쓰던 방식(영어로 만들어짐)은 `answer_relevancy_en`으로 함께 적습니다. reference_coverage는 정답 예시에서 뽑은 주장이 답에 들어 있는 비율이고, RAGAS의 계산식 그대로인 `factual_correctness`도 견주어 보려고 함께 적습니다. 채점한 답은 `evaluation/ragas_round{N}_results.json`에 남습니다(저장소에 올리지 않음).
 - 리포트는 `evaluation/round{N}_report.md`로 저장됩니다. Day 9에 1차, Day 10에 2차(개선폭 명시)를 냅니다.
 
 ## 코드 규약

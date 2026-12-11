@@ -4,6 +4,12 @@
 
 ## 2026-12-10
 
+### '골프 아닌 테니스' 김나영, ♥마이큐와 결혼 후. 취미도 고급스럽네
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 23:59
+- 매체: OSEN
+- 원문 링크: https://news.google.com/rss/articles/CBMiU0FVX3lxTE9GVDMza0lpczdtNTlVamlzV1NWMV9hWG0zeG5tZEtGaHZHcVRMY3BWb0FTeFNtdDBQcHZPVmNDZk9rdkd2VHd2NzMzSERCS2ZrODhv?oc=5
+
 ### 함안군 공설운동장 테니스장, 정비 8개월 만에 부실공사 논란
 - 분류: 최근 소식 · 2026년 · 2026-12-10
 - 게시 시각: 2026-12-10 16:44
@@ -27,6 +33,12 @@
 - 게시 시각: 2026-12-10 15:27
 - 매체: MHN스포츠
 - 원문 링크: https://news.google.com/rss/articles/CBMiY0FVX3lxTE1rWXFUZTNoVFVjdEI2V2FnNlhjM3Fyd2hsVlhQU0VrNUFJTW1MYWZ0NGxMSzlOaGRyT3hXUmNjaXFJS1dDTHRKdG9lS3psbDBfSGM0OURjaWdDTW9WT3F4ejhiaw?oc=5
+
+### Ethan Quinn 대 Tristan Schoolkate 테니스 H2H: 상대 전적 1-1 & 경기 결과 | All Football
+- 분류: 최근 소식 · 2026년 · 2026-12-10
+- 게시 시각: 2026-12-10 13:01
+- 매체: 懂球帝
+- 원문 링크: https://news.google.com/rss/articles/CBMiZkFVX3lxTE1YNGR0anB0azNQUFlQdnM2TTllU09mazlCSWV3bFE2aTVRd3pUMHlNZVZMYzFKWGd2YlJVOWpPVXpRUnRDVEVscS1pc2JZNXdOeFdRMnVYVjEyS0NZamZrWG13TDRPdw?oc=5
 
 ### 조코비치가 들으면 서운하겠네…’흙신’ 나달의 거침없는 발언 “25번째 우승은 못 할 것”
 - 분류: 최근 소식 · 2026년 · 2026-12-10

@@ -180,12 +180,49 @@ class AppTest(unittest.TestCase):
         self.assertIn("object-src 'none'", policy)
         self.assertEqual(self.client.post("/query", json={"question": "정현"}).headers["X-Content-Type-Options"], "nosniff")
 
+    def test_map_page_tells_the_tile_server_where_requests_come_from(self):
+        # 지도 그림 서버(OpenStreetMap)는 어디서 온 요청인지 밝히지 않으면 403 으로 막습니다.
+        for path in ("/map", "/"):
+            policy = self.client.get(path).headers["Referrer-Policy"]
+            self.assertEqual(policy, "strict-origin-when-cross-origin", path)
+
     def test_chat_page_escapes_text_before_showing_it(self):
         html = self.client.get("/").text
         # 답은 글자를 먼저 안전하게 바꾼 뒤에만 HTML로 넣고, 질문과 처리 과정은 글자 그대로 넣습니다.
         self.assertIn("var out = escapeHtml(text);", html)
         self.assertEqual(html.count(".innerHTML = render("), 1)
         self.assertIn('maxlength="1000"', html)
+
+    def test_question_waits_only_a_limited_time_for_the_one_before_it(self):
+        import threading
+
+        started, release = threading.Event(), threading.Event()
+
+        def slow_answer(question, session_id=None):
+            started.set()
+            release.wait(5)
+            return {"answer": "늦은 답", "contexts": [], "trace": []}
+
+        client = TestClient(create_app(slow_answer, max_wait=0.2))
+        first = {}
+        worker = threading.Thread(target=lambda: first.update(response=client.post("/query", json={"question": "첫 질문"})))
+        worker.start()
+        self.assertTrue(started.wait(5))
+        try:
+            # 앞 질문이 끝나지 않았으면 끝없이 기다리지 않고 "잠시 뒤 다시" 로 돌려보냅니다.
+            busy = client.post("/query", json={"question": "둘째 질문"})
+            self.assertEqual(busy.status_code, 503)
+            self.assertIn("잠시 뒤", busy.json()["detail"])
+            self.assertEqual(busy.headers["Retry-After"], "30")
+            stream = client.post("/query/stream", json={"question": "셋째 질문"})
+            self.assertIn('"type": "error"', stream.text)
+            self.assertIn("잠시 뒤", stream.text)
+        finally:
+            release.set()
+            worker.join(10)
+        # 앞 질문은 그대로 답을 받고, 그 뒤에는 다시 질문을 받습니다.
+        self.assertEqual(first["response"].status_code, 200)
+        self.assertEqual(client.post("/query", json={"question": "넷째 질문"}).status_code, 200)
 
     def test_health(self):
         response = self.client.get("/health")

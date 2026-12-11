@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 from typing import Callable
 
@@ -34,6 +35,21 @@ WEEKDAYS = "월화수목금토일"
 NEWS_PER_DAY = 3
 NEWS_TOTAL = 8
 NEWS_MAX_DAYS = 14
+# 검색어에 흔히 들어가지만 무엇을 묻는지는 알려 주지 않는 말. 이 말만 있으면 "요사이 테니스 소식 전체"를 묻는 것으로 봅니다.
+NEWS_GENERAL_WORDS = {"테니스", "소식", "뉴스", "기사", "최근", "요즘", "이번", "오늘", "어제", "대회", "경기", "선수", "일정", "결과", "근황", "새"}
+
+
+def topic_words(query: str) -> list[str]:
+    """검색어에서 무엇을 묻는지 알려 주는 말(선수 이름, 대회 이름 등)만 골라냅니다."""
+    words = [w for w in re.split(r"[\s,·/()]+", query) if len(w) >= 2]
+    return [w for w in words if w not in NEWS_GENERAL_WORDS]
+
+
+def on_topic(hits: list[dict], words: list[str]) -> list[dict]:
+    """제목에 그 말이 가장 많이 들어간 기사만 남깁니다. 하나도 없으면 빈 목록입니다."""
+    counted = [(sum(1 for w in words if w in hit.get("title", "")), hit) for hit in hits]
+    best = max((count for count, _ in counted), default=0)
+    return [hit for count, hit in counted if count == best] if best > 0 else []
 
 
 def news_day(doc_id: str) -> date | None:
@@ -52,6 +68,16 @@ def newest_first(hits: list[dict]) -> list[dict]:
     return sorted(hits, key=lambda hit: news_day(hit["doc_id"]) or date.min, reverse=True)
 
 
+def shown_text(hit: dict) -> str:
+    """모델에게 보여 주는 글의 본문. 근거 글로 남기는 글도 이것과 같아야 합니다.
+
+    뉴스는 게시 날짜와 요일을 코드가 계산해 맨 앞에 적어 줍니다. 모델이 요일을 스스로 계산하면 틀릴 때가 있습니다.
+    """
+    day = news_day(hit["doc_id"])
+    when = f"게시 날짜: {day.isoformat()} ({WEEKDAYS[day.weekday()]}요일)\n" if day else ""
+    return when + hit["text"]
+
+
 def _format_hits(category: str, hits: list[dict]) -> str:
     """검색 결과를 모델이 읽기 좋은 글로 바꿉니다. 항목마다 출처를 붙입니다."""
     name = CATEGORY_NAMES.get(category, category)
@@ -60,10 +86,7 @@ def _format_hits(category: str, hits: list[dict]) -> str:
     parts = []
     for hit in hits:
         links = "\n".join(f"원문 링크: {u}" for u in hit["links"][:3])
-        # 뉴스는 게시 날짜와 요일을 코드가 계산해 적어 줍니다. 모델이 요일을 스스로 계산하면 틀릴 때가 있습니다.
-        day = news_day(hit["doc_id"])
-        when = f"게시 날짜: {day.isoformat()} ({WEEKDAYS[day.weekday()]}요일)\n" if day else ""
-        parts.append(f"<글 출처=\"테니스 정보 도우미 DB · {name} · {hit['title']}\">\n{when}{hit['text']}\n{links}\n</글>")
+        parts.append(f"<글 출처=\"테니스 정보 도우미 DB · {name} · {hit['title']}\">\n{shown_text(hit)}\n{links}\n</글>")
     return "\n\n".join(parts)
 
 
@@ -84,7 +107,8 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
 
     def finish(category: str, hits: list[dict], wanted: list[str]) -> str:
         for hit in hits:
-            collector.add(hit["doc_id"], hit["text"], "테니스 정보 도우미 DB")
+            # 모델이 본 글과 근거 글이 같아야 합니다. 뉴스의 요일 줄도 근거 글에 함께 남깁니다.
+            collector.add(hit["doc_id"], shown_text(hit), "테니스 정보 도우미 DB")
         text = _format_hits(category, hits)
         # 조건에 맞는 글이 하나도 없어 조건 없이 찾은 경우, 모델이 그 글을 조건에 맞는 글로 착각하지 않게 알립니다.
         if wanted and hits and not all(hit.get("matched", True) for hit in hits):
@@ -180,16 +204,24 @@ def make_tools(search_fn: Callable[..., list[dict]], collector: ContextCollector
         if date or recent_days <= 0:
             return run("news", query, [date])
         # 오늘부터 하루씩 거슬러 올라가며 그 날짜의 기사를 찾습니다. 그래서 가장 최근 날짜의 기사가 맨 앞에 옵니다.
+        words = topic_words(query)
         hits: list[dict] = []
         today = today_fn()
         for back in range(min(int(recent_days), NEWS_MAX_DAYS)):
             day = (today - timedelta(days=back)).isoformat()
             found = [hit for hit in search_fn("news", query, [day]) if hit.get("matched", True)]
-            hits += found[:NEWS_PER_DAY]
-            if len(hits) >= NEWS_TOTAL:
-                break
+            if words:
+                # 선수나 대회처럼 특정한 대상을 물었으면, 그 대상이 제목에 나온 기사만 모읍니다.
+                # 그러지 않으면 그 날짜의 아무 기사나 섞여 들어옵니다.
+                hits += found
+            else:
+                hits += found[:NEWS_PER_DAY]
+                if len(hits) >= NEWS_TOTAL:
+                    break
+        if words:
+            hits = on_topic(hits, words)
         if not hits:
-            # 그 기간에 기사가 없으면 날짜 조건 없이 찾고, 최근 순으로 늘어놓습니다.
+            # 그 기간에 맞는 기사가 없으면 날짜 조건 없이 찾고, 최근 순으로 늘어놓습니다.
             return run("news", query, [])
         return finish("news", hits[:NEWS_TOTAL], [])
 

@@ -17,6 +17,12 @@
 
 ## 2026-12-09
 
+### João Fonseca, 무릎 부상에도 브리즈번 ATP 250 출전 명단 포함…시드 배정 실패
+- 분류: 최근 소식 · 2026년 · 2026-12-09
+- 게시 시각: 2026-12-09 23:21
+- 매체: 懂球帝
+- 원문 링크: https://news.google.com/rss/articles/CBMiT0FVX3lxTFBZNTJ3cjY0U3NQSXJNUXhfNXkyd2E0amI4YmdZeVJvWG5jZ3RJbVoxR1h3RVJFR3FaS3NLM1pJMUJmbl8zSGgtZ2Rhak9BSXM?oc=5
+
 ### 2027년 호주 오픈은 수많은 세계적인 테니스 스타들을 한자리에 모을 것입니다.
 - 분류: 최근 소식 · 2026년 · 2026-12-09
 - 게시 시각: 2026-12-09 22:41
@@ -100,6 +106,12 @@
 - 게시 시각: 2026-12-09 11:33
 - 매체: 테니스코리아
 - 원문 링크: https://news.google.com/rss/articles/CBMiakFVX3lxTFBQS1VYX2l2OTFjRGhXWXZqZWRiakhzXzFXMThMcktxQm40cXFDSVRQRUV3YzRySWM3U2o4ZDJaUUhvZ093ejIwemVyazJzNENuN1ZHYUp4RFNlTmlFMW5CejdrRWJFVDBSZ1E?oc=5
+
+### 우리가 알던 스탠 스미스 맞아?…요지 야마모토가 바꾼 테니스화의 실루엣
+- 분류: 최근 소식 · 2026년 · 2026-12-09
+- 게시 시각: 2026-12-09 11:09
+- 매체: 스타패션
+- 원문 링크: https://news.google.com/rss/articles/CBMiX0FVX3lxTE5ocXpGOC1kR0UzUnhzUjh0WndfWElZZndrVXlGdkI5endITFJpcllfamVZb0pPd0trNDMxYTFyRl90Yl9mMEdWaUpNcFAxOWptU3hwYk9lSndObFNHaGhF?oc=5
 
 ### 25분 만에 경기 종료→승부조작 의심 댓글까지…18세 伊 테니스 신예의 충격적인 근황
 - 분류: 최근 소식 · 2026년 · 2026-12-09
